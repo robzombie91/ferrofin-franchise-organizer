@@ -1,6 +1,6 @@
 [workspace]
-members = ["crates/core", "crates/plugin"]
-default-members = ["crates/core"]
+members = ["crates/core", "crates/rest", "crates/plugin"]
+default-members = ["crates/core", "crates/rest"]
 resolver = "2"
 
 [workspace.package]

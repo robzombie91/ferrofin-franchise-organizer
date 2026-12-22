@@ -1,0 +1,831 @@
+/* Franchise Organizer browser. Colours come from the active Jellyfin theme (body colours and Jellyfin's own button classes). */
+.foApp { position: fixed; top: max(var(--fo-top, 0px), env(safe-area-inset-top, 0px)); left: 0; right: 0; bottom: 0; z-index: 1000; /* --fo-top: Jellyfin's measured header bottom (browser.js mount, T30) */ overflow-y: auto; background: var(--fo-bg, #101010); color: var(--fo-fg, #eee); padding: 0 0 4em; }
+/* The overlay is Jellyfin's emby-itemscontainer (item menu on cards, browser.js mount), whose upgrade adds .itemsContainer; Jellyfin's `.itemsContainer{display:flex;
+   margin:0 auto}` laid the hero beside a narrow body in 0.7.2.2. The page stays a vertical block flow. */
+.foApp.itemsContainer { display: block; margin: 0; }
+.foBar { display: flex; flex-wrap: wrap; gap: .75em 1.5em; align-items: center; justify-content: space-between; padding: 1em 3% .5em; position: sticky; top: 0; background: var(--fo-bg, #101010); z-index: 2; border-bottom: 1px solid rgba(128,128,128,.25); }
+.foTitle { display: flex; align-items: center; gap: .5em; min-width: 0; }
+.foTitle h1 { margin: 0; font-size: 1.6em; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foBack { font-size: 2em; line-height: 1; text-decoration: none; color: inherit; padding: 0 .3em; }
+.foControls { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+.foTabs { display: flex; flex-wrap: wrap; gap: .25em; }
+.foTab { border: 0; background: transparent; color: inherit; padding: .5em .9em; border-radius: .4em; cursor: pointer; font: inherit; opacity: .75; }
+.foTab:hover, .foTab:focus-visible { background: rgba(128,128,128,.2); opacity: 1; }
+.foTab.foActive { background: color-mix(in srgb, var(--fo-ws-accent, #00a4dc) 25%, transparent); opacity: 1; box-shadow: inset 0 -2px 0 var(--fo-ws-accent, #00a4dc); }
+.foNext { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .5em; align-items: center; min-height: 2.4em; }
+.foNextButton { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foBody { padding: 1em 3%; }
+.foGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1.2em 1em; }
+.foGridWide { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.foCell { position: relative; min-width: 0; }
+.foCard { display: block; color: inherit; text-decoration: none; }
+.foImage { position: relative; aspect-ratio: 2 / 3; background: #2a2a2a center / cover no-repeat; border-radius: .4em; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.foImage.foWide { aspect-ratio: 16 / 9; }
+.foInitial { font-size: 3em; opacity: .4; }
+.foText { padding: .4em .1em 0; }
+.foName { font-size: .95em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
+.foSub { font-size: .8em; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foBadge { position: absolute; top: .4em; right: .4em; min-width: 1.6em; height: 1.6em; padding: 0 .3em; box-sizing: border-box; border-radius: 1em; display: flex; align-items: center; justify-content: center; font-size: .8em; background: var(--fo-accent, #00a4dc); color: #fff; }
+.foPlayed { background: #52b54b; }
+.foTag { position: absolute; left: .4em; top: .4em; background: rgba(0,0,0,.7); color: #fff; font-size: .7em; padding: .15em .5em; border-radius: .3em; }
+.foProgress { position: absolute; left: 0; right: 0; bottom: 0; height: .3em; background: rgba(0,0,0,.6); }
+.foProgress > div { height: 100%; background: var(--fo-accent, #00a4dc); }
+.foPlay { position: absolute; right: .4em; top: calc(.4em); width: 2.4em; height: 2.4em; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; opacity: 0; transition: opacity .15s; font-size: 1em; }
+.foCell:hover .foPlay, .foPlay:focus-visible, .foRow .foPlay { opacity: 1; }
+.foCell:has(.foBadge) .foPlay { top: 2.4em; }
+@media (hover: none) { .foPlay { opacity: 1; } }
+.foList { display: flex; flex-direction: column; }
+.foRow { display: grid; grid-template-columns: 3em 9em 1fr auto; gap: .75em; align-items: center; padding: .5em 0; border-bottom: 1px solid rgba(128,128,128,.15); }
+.foRow .foPlay { position: static; }
+.foIndex { text-align: right; opacity: .5; font-variant-numeric: tabular-nums; }
+.foThumb .foImage { border-radius: .3em; }
+.foInfo { min-width: 0; }
+.foInfo .foName { display: block; }
+.foNote { opacity: .65; font-size: .85em; margin-bottom: .5em; }
+.foFoot { display: flex; justify-content: center; padding: 1em; }
+.foEnd { opacity: .55; }
+.foCrumb { background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; padding: .3em 0; margin-bottom: .8em; opacity: .8; }
+.foStatus { text-align: center; padding: 4em 1em; opacity: .85; }
+.foSpinner { width: 2.2em; height: 2.2em; margin: 0 auto 1em; border: .25em solid rgba(128,128,128,.35); border-top-color: var(--fo-accent, #00a4dc); border-radius: 50%; animation: foSpin 1s linear infinite; }
+@keyframes foSpin { to { transform: rotate(360deg); } }
+.foToast { position: fixed; left: 50%; bottom: 2em; transform: translateX(-50%); background: #333; color: #fff; padding: .7em 1.2em; border-radius: .4em; z-index: 3000; box-shadow: 0 .3em 1em rgba(0,0,0,.5); }
+a.foOpen { text-decoration: none; }
+@media (max-width: 640px) {
+  .foBody { padding: .75em 3%; }
+  .foGrid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 1em .6em; }
+  .foGridWide { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  .foRow { grid-template-columns: 2em 6em 1fr auto; gap: .5em; }
+  .foTitle h1 { font-size: 1.25em; }
+}
+@media (prefers-reduced-motion: reduce) { .foSpinner { animation: none; } .foPlay { transition: none; } }
+
+/* editor panel */
+.foPanel { position: absolute; top: 0; right: 0; bottom: 0; width: min(46em, 100%); background: var(--fo-bg, #101010); color: var(--fo-fg, #eee); box-shadow: -.5em 0 1.5em rgba(0,0,0,.5); z-index: 5; display: flex; flex-direction: column; border-left: 1px solid rgba(128,128,128,.3); }
+.foPanelHead { display: flex; justify-content: space-between; align-items: center; padding: .6em 1em; border-bottom: 1px solid rgba(128,128,128,.3); }
+.foPanelHead h2 { margin: 0; font-weight: 500; font-size: 1.3em; }
+.foPanelBody { overflow-y: auto; padding: .5em 1em 3em; }
+.foPanelBody h3 { margin: 1.4em 0 .4em; font-weight: 500; }
+.foPanelBody h4 { margin: 1em 0 .3em; font-weight: 500; opacity: .8; }
+.foFormRow { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; margin: .35em 0; }
+.foInput { background: rgba(128,128,128,.15); color: inherit; border: 1px solid rgba(128,128,128,.4); border-radius: .3em; padding: .4em .5em; font: inherit; max-width: 100%; }
+.foInput option { color: #000; }
+.foBtn { padding: .3em .7em; cursor: pointer; }
+.foDisabled { opacity: .35; }
+.foNodes { list-style: none; margin: 0; padding: 0; }
+.foNodes .foNodes { margin-left: 1.5em; }
+.foNode { border-bottom: 1px solid rgba(128,128,128,.2); padding: .3em 0; }
+.foNodeHead { display: flex; gap: .5em; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.foNodeTitle { min-width: 0; overflow-wrap: anywhere; }
+.foNodeActions { display: flex; gap: .25em; flex-wrap: wrap; }
+.foHiddenNode .foNodeTitle { opacity: .5; text-decoration: line-through; }
+.foDetail { background: rgba(128,128,128,.1); border-radius: .4em; padding: .5em .8em; margin: .8em 0; }
+.foResults { list-style: none; padding: 0; margin: .4em 0; }
+.foResults li { display: flex; justify-content: space-between; gap: .5em; align-items: center; padding: .2em 0; }
+.foHint { opacity: .65; font-size: .85em; }
+.foWarn { color: #f0a63a; }
+.foShow, .foNext .emby-button:not(.raised) { color: inherit; background: transparent; }
+.foNext .foShow { color: inherit !important; background: rgba(128,128,128,.2) !important; }
+
+/* ---- Phase 6.1: native-style franchise page and library cards ---- */
+.foHero { position: relative; overflow: hidden; }
+.foBackdrop { position: absolute; inset: 0; background: center top / cover no-repeat; opacity: .35; filter: blur(2px); mask-image: linear-gradient(#000 40%, transparent); -webkit-mask-image: linear-gradient(#000 40%, transparent); }
+.foHeroInner { position: relative; display: flex; gap: 2em; padding: 2em 3% 1em; align-items: flex-start; }
+.foPoster { flex: 0 0 min(18em, 30%); aspect-ratio: 2 / 3; background: #2a2a2a center / cover no-repeat; border-radius: .4em; box-shadow: 0 .4em 1.2em rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; }
+.foHeroText { flex: 1 1 0; min-width: 0; }
+.foItemName { margin: 0 0 .3em; font-size: 2.1em; font-weight: 500; }
+.foMeta { display: flex; flex-wrap: wrap; gap: .3em 1.2em; opacity: .8; min-height: 1.4em; margin-bottom: 1em; }
+.foActions { display: flex; flex-wrap: wrap; gap: .6em 1.2em; align-items: center; margin-bottom: 1.2em; }
+.foNext { display: flex; align-items: center; gap: .8em; min-width: 0; }
+.foPlayButton { margin: 0; white-space: nowrap; }
+.foNextInfo { max-width: 22em; }
+.foSelect { display: inline-flex; align-items: center; gap: .5em; font-size: .9em; opacity: .9; }
+.foSelectBox { background: rgba(128,128,128,.18); color: inherit; border: 1px solid rgba(128,128,128,.4); border-radius: .3em; padding: .35em .6em; font: inherit; }
+.foSelectBox option { color: #000; }
+.foOverview { max-width: 60em; line-height: 1.5; margin: 0; white-space: pre-line; }
+.foSection { padding: 0 0 1em; }
+.foSectionTitle { margin: 0 0 .6em; font-size: 1.4em; font-weight: 400; }
+.foEpisodes { display: flex; flex-direction: column; }
+.foEpisode { display: grid; grid-template-columns: 11em 1fr auto; gap: 1em; align-items: center; padding: .6em 0; border-bottom: 1px solid rgba(128,128,128,.15); }
+.foEpisode .foPlay { position: static; opacity: 1; }
+.foOverviewLine { opacity: .65; font-size: .85em; margin-top: .3em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.foEpisode .foName { white-space: normal; }
+/* franchise card inserted into a library grid: one link over the whole card, nothing else clickable */
+.foCardLink { position: absolute; inset: 0; z-index: 1; }
+[data-fo-franchise] .cardScalable { position: relative; }
+@media (max-width: 640px) {
+  .foHeroInner { flex-direction: column; align-items: stretch; padding-top: 1em; gap: 1em; }
+  .foPoster { display: none; }
+  .foItemName { font-size: 1.5em; }
+  .foEpisode { grid-template-columns: 7em 1fr auto; gap: .6em; }
+}
+
+/* editor inside the dashboard page */
+.foPanel.foInline { position: static; width: auto; box-shadow: none; border: 1px solid rgba(128,128,128,.3); border-radius: .4em; margin: 1em 0; display: block; background: transparent; color: inherit; }
+.foInline .foPanelBody { overflow: visible; }
+.foDash { max-width: 70em; }
+.foFranchiseRow { border: 1px solid rgba(128,128,128,.3); border-radius: .4em; padding: .8em 1em; margin: .8em 0; }
+.foFranchiseRow h3 { margin: 0 0 .3em; }
+.foSwitches { display: flex; flex-wrap: wrap; gap: .4em 1.5em; margin: .4em 0; }
+.foRowActions { display: flex; flex-wrap: wrap; gap: .4em; margin-top: .5em; }
+
+.foCompact .foPoster, .foCompact .foOverview { display: none; }
+.foCompact .foHeroInner { padding-bottom: 0; }
+.foCompact .foMeta { margin-bottom: .5em; }
+
+.foIcon { font-size: 4em; opacity: .7; color: inherit; }
+.foWide .foIcon { font-size: 2.5em; }
+.foNoPoster { color: #fff; }
+.foDescription { width: min(40em, 100%); font: inherit; resize: vertical; }
+.foWarning { opacity: 1; color: #e0a030; }
+.foWarning:empty { display: none; }
+
+/* Administration workspace (Phase 9.1). Colours inherit from the active theme; status colours are fixed and also carried by text. */
+.foWsShell { display: grid; grid-template-columns: minmax(220px, 280px) 1fr; gap: 1em; align-items: start; }
+.foWsMobile { display: none; }
+.foWsNav { display: flex; flex-direction: column; gap: .5em; max-height: 75vh; overflow-y: auto; }
+.foWsList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3em; }
+.foWsItem { display: grid; grid-template-columns: auto 1fr auto; gap: .6em; align-items: center; padding: .4em .5em; border-radius: .4em; cursor: pointer; min-height: 44px; border: 1px solid transparent; }
+.foWsItem:hover, .foWsItem:focus-visible { background: rgba(128,128,128,.18); outline: none; }
+.foWsItem:focus-visible { box-shadow: 0 0 0 2px currentColor; }
+.foWsItem[aria-selected="true"] { background: rgba(0,164,220,.22); border-color: rgba(0,164,220,.6); }
+.foWsName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foWsItem small { opacity: .7; }
+.foWsThumb { background: rgba(128,128,128,.25); border-radius: .3em; overflow: hidden; display: flex; align-items: center; justify-content: center; flex: none; font-size: 1.4em; opacity: .95; }
+.foWsThumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.foWsDot { width: .8em; height: .8em; border-radius: 50%; background: #52b54b; }
+.foWsDot.warn { background: #e0a100; }
+.foWsDot.bad { background: #d9534f; }
+.foWsWork { min-width: 0; display: flex; flex-direction: column; gap: .6em; }
+.foWsHead { display: flex; flex-wrap: wrap; gap: .6em 1em; align-items: center; justify-content: space-between; }
+.foWsHead h2 { margin: 0; }
+.foWsPanel { display: flex; flex-direction: column; gap: .8em; }
+.foWsCard, .foWsDanger { border: 1px solid rgba(128,128,128,.3); border-radius: .4em; padding: .8em 1em; }
+.foWsCard h3, .foWsDanger h3 { margin: 0 0 .4em; }
+.foWsDanger { border-color: #d9534f; }
+.foWsOverview { display: grid; grid-template-columns: auto 1fr; gap: 1em; }
+.foWsStats { display: flex; flex-wrap: wrap; gap: .4em 1.5em; }
+.foWsGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .8em; }
+.foWsMember { display: grid; grid-template-columns: auto 1fr; gap: .7em; border: 1px solid rgba(128,128,128,.3); border-radius: .4em; padding: .5em; }
+.foWsMember small { display: block; opacity: .7; }
+.foWsChip { display: inline-block; padding: .1em .6em; margin: 0 .3em .2em 0; border-radius: 1em; border: 1px solid rgba(128,128,128,.5); font-size: .85em; }
+.foWsChip.ok { border-color: #52b54b; }
+.foWsChip.warn { border-color: #e0a100; }
+.foWsChip.bad { border-color: #d9534f; }
+.foWsBanner { border: 1px solid rgba(128,128,128,.4); border-radius: .4em; padding: .5em .8em; }
+.foWsBanner.ok { border-color: #52b54b; }
+.foWsBanner.fail { border-color: #d9534f; }
+.foWsRow { display: flex; gap: .4em; align-items: center; min-height: 44px; }
+.foWsPicks { display: flex; flex-wrap: wrap; gap: .6em; margin: .4em 0 .8em; }
+.foWsPick { display: grid; gap: .2em; justify-items: center; text-align: center; font-size: .75em; max-width: 120px; cursor: pointer; padding: .2em; border-radius: .3em; outline: 1px solid transparent; }
+.foWsPick.on { outline: 3px solid #00a4dc; }
+.foWsPick:focus-within { box-shadow: 0 0 0 2px currentColor; }
+/* Screen-reader text. Its overflow is clipped and it takes no pointer: in 0.7.2.1 the Dates table's caption, one word per line in a 1px box, lay invisibly over the
+   first rows' checkboxes and swallowed their clicks. */
+.foWsSr { position: absolute; opacity: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; pointer-events: none; }
+/* Jellyfin gives an interior page's content overflow:hidden (from 50em), which makes it the scroll container of a sticky save bar that then never sticks and stays off
+   screen below a long table. Sideways overflow is still clipped and floats still contained (flow-root), without making a scroll container. */
+#franchiseOrganizerPage > div[data-role="content"] { overflow: visible; overflow-x: clip; display: flow-root; }
+.foWsSavebar { position: sticky; bottom: 0; display: flex; gap: .5em; align-items: center; padding: .6em .8em; border: 1px solid rgba(128,128,128,.4); border-radius: .4em; background: var(--fo-ws-surface); color: var(--fo-ws-text); z-index: 3; }
+.foWsSavebar[hidden], .foWsUnsaved[hidden] { display: none; }
+.foWsModal { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; }
+.foWsModal > div { background: var(--fo-ws-surface); color: var(--fo-ws-text); border: 1px solid var(--fo-ws-line); border-radius: .5em; padding: 1em 1.2em; max-width: 32em; width: calc(100% - 2em); }
+@media (max-width: 800px) {
+  .foWsShell { grid-template-columns: 1fr; }
+  .foWsMobile { display: block; margin-bottom: .5em; }
+  .foWsNav { display: none; max-height: 50vh; }
+  .foWsNav.open { display: flex; }
+  .foWsOverview { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .foWsItem, .foWsPick { transition: none; } }
+.foWsBanner.conflict { border-color: #d9534f; }
+.foWsIcon { font-size: 1.15em; vertical-align: middle; }
+
+/* Phase 9.1 acceptance: everything in the workspace takes its colours from Jellyfin's own theme variables (--jf-palette-*), with the stock dark values only as
+   fallbacks, so a theme that sets them restyles dialogs, inputs, chips and action bars. No bare system colours (Canvas) and no fixed white/black. */
+.foWorkspace, .foWsModal, .foNewBox, .foPluginMgmt, .foHelp {
+  --fo-ws-bg: var(--jf-palette-background-default, #101010);
+  --fo-ws-surface: var(--jf-palette-background-paper, #202020);
+  --fo-ws-text: var(--jf-palette-text-primary, #fff);
+  --fo-ws-muted: var(--jf-palette-text-secondary, rgba(255,255,255,.7));
+  --fo-ws-line: var(--jf-palette-divider, rgba(128,128,128,.4));
+  --fo-ws-accent: var(--uiAccentColor, var(--activeColor, var(--jf-palette-primary-main, #00a4dc)));
+}
+.foWorkspace .foInput, .foWsModal .foInput, .foWorkspace textarea, .foNewBox .foInput { background: var(--fo-ws-bg); color: var(--fo-ws-text); border: 1px solid var(--fo-ws-line); border-radius: .3em; padding: .4em .6em; }
+.foWorkspace .foInput::placeholder, .foWsModal .foInput::placeholder, .foNewBox .foInput::placeholder { color: var(--fo-ws-muted); }
+.foWorkspace :focus-visible, .foWsModal :focus-visible { outline: 2px solid var(--fo-ws-accent); outline-offset: 2px; }
+.foWsPick.on { outline-color: var(--fo-ws-accent); }
+.foWsItem[aria-selected="true"] { border-color: var(--fo-ws-accent); }
+.foWsLive { position: absolute; }
+.foWsSavebar .foWsChip, .foWsModal .foWsChip { color: var(--fo-ws-text); }
+/* new franchise: a prominent button above the franchise list */
+.foNewBox { margin: .6em 0 1em; border: 0; padding: 0; }
+.foNewBox[open] { border: 1px solid var(--fo-ws-line); border-radius: .4em; padding: .6em .8em; }
+.foNewSummary { display: inline-block; cursor: pointer; list-style: none; background: var(--fo-ws-accent); color: #fff; font-weight: 600; padding: .65em 1.3em; border-radius: .3em; min-height: 44px; box-sizing: border-box; }
+.foNewBox[open] .foNewSummary { margin-bottom: .6em; }
+.foNewSummary::-webkit-details-marker { display: none; }
+/* help and plugin management: collapsed by default */
+.foHelp, .foPluginMgmt { margin: .4em 0; border: 1px solid var(--fo-ws-line); border-radius: .4em; padding: .3em .8em; }
+.foPluginMgmt { margin-top: 1.5em; }
+.foHelp > summary, .foPluginMgmt > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: .6em; font-weight: 600; }
+/* overview: the main card gets the room, the two small cards stack beside it */
+.foWsOverviewGrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: .8em; align-items: start; }
+.foWsStack { display: flex; flex-direction: column; gap: .8em; }
+.foWsOverview { grid-template-columns: auto 1fr; }
+.foWsStats { margin: .5em 0 .8em; }
+@media (max-width: 1100px) { .foWsOverviewGrid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) {
+  .foWsOverview { grid-template-columns: 90px 1fr; gap: .6em; }
+  .foWsOverview .foWsThumb { width: 90px !important; height: 135px !important; }
+  .foWsPanel { gap: .5em; }
+  .foWsCard, .foWsDanger { padding: .6em .7em; }
+  .foWsHead h2 { font-size: 1.3em; }
+  .foWsItem { min-height: 44px; }
+}
+
+/* Phase 9.1.1: artwork modes, drop zone, previews */
+.foWsSlot { border: 1px solid var(--fo-ws-line); border-radius: .4em; margin: .6em 0; padding: .4em .8em .8em; }
+.foWsSlot > legend { font-weight: 600; padding: 0 .4em; }
+.foWsModes { display: flex; flex-wrap: wrap; gap: .4em 1.4em; margin: .3em 0 .5em; }
+.foWsMode { display: inline-flex; align-items: center; gap: .3em; min-height: 36px; cursor: pointer; }
+.foWsDrop { display: flex; flex-wrap: wrap; gap: 1em; align-items: flex-start; padding: .8em; border: 2px dashed var(--fo-ws-line); border-radius: .5em; background: transparent; transition: background .15s, border-color .15s; }
+.foWsDrop.over { border-color: var(--fo-ws-accent); background: color-mix(in srgb, var(--fo-ws-accent) 12%, transparent); }
+.foWsPreview { object-fit: cover; border-radius: .3em; background: rgba(128,128,128,.2); flex: none; display: block; }
+.foWsPreview.tall { width: 120px; height: 180px; }
+.foWsPreview.wide { width: 240px; height: 135px; }
+.foWsPreview.empty { display: flex; align-items: center; justify-content: center; text-align: center; font-size: .85em; opacity: .8; padding: .3em; box-sizing: border-box; }
+.foWsDropText { flex: 1 1 220px; min-width: 0; }
+.foWsDropText p { margin: .2em 0; }
+.foWsNeeds { flex: 0 1 auto; margin: 0 .5em; }
+@media (max-width: 700px) {
+  .foWsPreview.tall { width: 90px; height: 135px; }
+  .foWsPreview.wide { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  .foWsDrop { flex-direction: column; }
+}
+
+/* ---- Phase 9.3: franchise page (hero, inline episode browser). Colours come from the theme; accent from Jellyfin's palette when present. ---- */
+/* The accent: a skin's own (ElegantFin, NetFin and the KefinTweaks skins set --uiAccentColor / --activeColor), else Jellyfin's palette, else Jellyfin blue. */
+.foApp { --fo-accent: var(--uiAccentColor, var(--activeColor, var(--jf-palette-primary-main, #00a4dc))); --fo-line: rgba(128,128,128,.35); }
+.foSr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.foIc { font-size: 1.3em; line-height: 1; vertical-align: middle; }
+.foLink { background: transparent; border: 0; color: var(--fo-accent); cursor: pointer; font: inherit; padding: .2em .1em; text-decoration: underline; }
+.foApp :focus-visible { outline: 2px solid var(--fo-accent); outline-offset: 2px; }
+.foClamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.foModes { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; margin: 0 0 1em; }
+.foMode { background: rgba(128,128,128,.18); color: inherit; border: 1px solid transparent; border-radius: 2em; padding: .35em 1em; cursor: pointer; font: inherit; font-size: .9em; margin: 0; min-height: 2.4em; }
+.foMode:hover { background: rgba(128,128,128,.3); }
+.foMode.foOn { background: var(--fo-accent); color: #fff; }
+.foActions { gap: .6em 1em; }
+.foNext { flex-wrap: wrap; }
+.foPlayButton { display: inline-flex; align-items: center; gap: .3em; padding: .55em 1.4em; font-size: 1.05em; min-height: 2.9em; box-sizing: border-box; }
+.foNextChip { display: inline-flex; flex-direction: column; align-items: flex-start; text-align: left; text-transform: none; background: rgba(128,128,128,.18); color: inherit; border-radius: .5em; padding: .35em .9em; margin: 0; max-width: min(26em, 100%); text-decoration: none; cursor: pointer; border: 0; font: inherit; }
+.foNextChip:hover { background: rgba(128,128,128,.3); }
+.foNextLabel { font-size: .72em; opacity: .7; text-transform: uppercase; letter-spacing: .06em; }
+.foNextChip .foNextInfo { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foPlayed .foIc { font-size: 1.1em; }
+
+.foBrowser { position: relative; }
+.foBrowserHead { display: flex; align-items: center; gap: .8em; margin-bottom: .8em; min-width: 0; }
+.foChips { display: flex; gap: .4em; overflow-x: auto; scrollbar-width: thin; padding: .2em .1em .4em; min-width: 0; }
+.foChip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .3em; background: rgba(128,128,128,.18); color: inherit; border: 1px solid transparent; border-radius: 2em; padding: .4em 1em; cursor: pointer; font: inherit; font-size: .92em; white-space: nowrap; min-height: 2.4em; }
+.foChip:hover { background: rgba(128,128,128,.3); }
+.foChip.foOn { background: var(--fo-accent); color: #fff; }
+.foSeasonSelect { background: rgba(128,128,128,.18); color: inherit; border: 1px solid var(--fo-line); border-radius: .4em; padding: .45em .7em; font: inherit; max-width: 100%; min-width: 12em; }
+.foSeasonSelect option { color: #000; }
+.foChips:not([hidden]) ~ .foSeasonSelect { display: none; }
+.foRowWrap { position: relative; }
+.foEpRow { display: flex; gap: .9em; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 .5em; padding: .3em .1em 1em; scrollbar-width: thin; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.foEpRow:focus { outline: none; }
+.foEp { position: relative; flex: 0 0 15em; min-width: 0; scroll-snap-align: start; }
+.foEpLink { display: block; color: inherit; text-decoration: none; border-radius: .4em; }
+.foEpImage { position: relative; aspect-ratio: 16 / 9; background: #2a2a2a; border-radius: .4em; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.foEpImage img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.foEpIcon { font-size: 2.4em; opacity: .6; color: #fff; }
+.foEpText { padding: .45em .1em 0; min-width: 0; }
+.foEpNum { font-size: .78em; opacity: .7; letter-spacing: .03em; }
+.foEpTitle { font-size: .98em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foEpMeta { font-size: .8em; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.2em; }
+.foNextTag { color: color-mix(in srgb, var(--fo-accent) 55%, var(--fo-fg)); font-weight: 600; opacity: 1; }
+.foNextUp .foEpImage { box-shadow: 0 0 0 2px var(--fo-accent); }
+.foEp { container-type: inline-size; --fo-play: 2.6em; }
+/* Bottom-right of the thumbnail (16:9 of the card's width), clear of the watched mark at the top-right and the tag at the top-left. */
+.foEpPlay { position: absolute; right: .5em; top: calc(56.25cqw - var(--fo-play) - .9em); width: var(--fo-play); height: var(--fo-play); min-width: 0; padding: 0; margin: 0; border-radius: 50%; border: 0; background: rgba(0,0,0,.7); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .15s; }
+.foEp:hover .foEpPlay, .foEpPlay:focus-visible, .foEp:focus-within .foEpPlay { opacity: 1; }
+@media (hover: none) { .foEpPlay { opacity: 1; } }
+.foEpSentinel { flex: 0 0 1px; }
+.foRowNote { padding: 1.5em .2em; opacity: .75; }
+.foRowNote[hidden], .foEpRow[hidden] { display: none; }
+.foBrowserFoot { margin: 0 0 .5em; min-height: 1.2em; }
+
+
+@media (max-width: 640px) {
+  .foChips { display: none; }
+  .foChips:not([hidden]) ~ .foSeasonSelect, .foSeasonSelect { display: block; width: 100%; }
+  .foEp { flex-basis: 70%; max-width: 15em; }
+  .foModes { gap: .3em; }
+  .foMode { padding: .3em .8em; }
+  .foPlayButton { flex: 1 1 100%; justify-content: center; }
+  .foNextChip { flex: 1 1 100%; }
+}
+/* Touch and small screens: targets of at least 44 CSS pixels, the play button always visible (it sits bottom-right, clear of the watched mark at the top). */
+@media (pointer: coarse), (max-width: 640px) {
+  .foMode, .foChip { min-height: 44px; }
+  .foEp { --fo-play: 44px; }
+  .foEpPlay { opacity: 1; }
+  .foLink { min-height: 44px; display: inline-flex; align-items: center; }
+  .foSeasonSelect { min-height: 44px; }
+}
+/* The mobile hero: when the backdrop is the member series' own artwork (not a custom one made for this) it fades out well before the text so titles and buttons stay legible. */
+@media (max-width: 640px) {
+  .foBackdrop { opacity: .2; filter: blur(5px); background-position: center 15%; mask-image: linear-gradient(#000 0, transparent 70%); -webkit-mask-image: linear-gradient(#000 0, transparent 70%); }
+}
+@media (prefers-reduced-motion: reduce) { .foEpPlay { transition: none; } .foEpRow { scroll-behavior: auto; } }
+
+/* ===== Phase 9.2: the visual viewing-order editor, picker, anchor dialog and drag feedback. Colours come from Jellyfin's theme variables (see the Phase 9.1 block). ===== */
+.foOrders { display: flex; flex-direction: column; gap: .7em; min-width: 0; }
+.foSeqBar { display: flex; flex-direction: column; gap: .5em; border: 1px solid var(--fo-ws-line); border-radius: .4em; padding: .6em .8em; }
+.foSeqRowBar { display: flex; flex-wrap: wrap; gap: .5em .7em; align-items: flex-end; }
+.foField { display: flex; flex-direction: column; gap: .15em; font-size: .9em; }
+.foField > span { color: var(--fo-ws-muted); font-size: .85em; }
+.foOrderSel { min-width: 14em; max-width: 100%; }
+.foOrders .foBtn, .foWsModal .foBtn { min-height: 38px; }
+.foSeqBulk { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; padding: .5em .7em; border: 1px solid var(--fo-ws-accent); border-radius: .4em; background: var(--fo-ws-surface); position: sticky; top: 0; z-index: 4; }
+.foSeqBulk[hidden] { display: none; }
+.foBulkCount { margin-right: .4em; }
+.foSeqHelp { margin: 0; }
+.foSeqList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35em; min-height: 2.5em; }
+.foSeqChildren { margin: .4em 0 .1em 2.4em; padding: .3em .4em; border-left: 3px solid var(--fo-ws-line); min-height: 2.8em; }
+.foSeqRow { border: 1px solid var(--fo-ws-line); border-radius: .4em; background: var(--fo-ws-surface); padding: .35em .5em; }
+.foSeqRow.foSeq-group { border-style: dashed; }
+.foSeqMain { display: flex; align-items: center; gap: .55em; min-width: 0; }
+.foSeqText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1em; border-radius: .3em; }
+.foSeqText b, .foSeqText small { overflow: hidden; text-overflow: ellipsis; }
+.foSeqText small { color: var(--fo-ws-muted); }
+.foSeqChips { display: flex; flex-wrap: wrap; }
+.foSeqThumb { width: 40px; height: 60px; font-size: 1.1em; }
+.foSeqGroupIcon { width: 40px; display: flex; justify-content: center; color: var(--fo-ws-muted); }
+.foSeqActions { display: flex; flex-wrap: wrap; gap: .1em; justify-content: flex-end; }
+.foSeqBtn { min-width: 40px; min-height: 40px; padding: 0; background: transparent; color: var(--fo-ws-text); border: 1px solid transparent; border-radius: .3em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.foSeqBtn:hover { border-color: var(--fo-ws-line); }
+.foSeqBtn.foDisabled { opacity: .35; }
+.foSeqBtn.foDanger { color: #d9534f; }
+.foHandle { min-width: 40px; min-height: 44px; padding: 0; cursor: grab; touch-action: none; background: transparent; color: var(--fo-ws-muted); border: 0; display: inline-flex; align-items: center; justify-content: center; }
+.foSeqCheck { width: 20px; height: 20px; flex: none; }
+.foSeqHidden .foSeqThumb, .foSeqHidden .foSeqText b { opacity: .55; }
+.foSeqSel { outline: 2px solid var(--fo-ws-accent); }
+.foSeqEmpty, .foSeqEmptyGroup { color: var(--fo-ws-muted); padding: .6em; border: 1px dashed var(--fo-ws-line); border-radius: .4em; list-style: none; }
+.foChip-anchor { border-color: #6f9bd9; }
+.foChip-manual { border-color: #b98ae0; }
+.foChip-auto { opacity: .75; }
+.foWsChip.foChip-bad { border-color: #d9534f; }
+.foDragging { opacity: .4; }
+.foDropOk { outline: 2px dashed var(--fo-ws-accent); outline-offset: 2px; }
+.foDropNo { outline: 2px dashed #d9534f; outline-offset: 2px; }
+.foInsert { height: 3px; background: var(--uiAccentColor, var(--activeColor, var(--jf-palette-primary-main, #00a4dc))); border-radius: 2px; z-index: 10001; pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.foInsertNo { background: #d9534f; }
+.foGhost { z-index: 10002; pointer-events: none; padding: .35em .8em; border-radius: .4em; background: var(--jf-palette-background-paper, #202020); color: var(--jf-palette-text-primary, #fff); border: 1px solid var(--jf-palette-primary-main, #00a4dc); box-shadow: 0 4px 14px rgba(0,0,0,.35); max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foNoSelect { user-select: none; -webkit-user-select: none; }
+.foSeqMore { align-self: center; }
+.foSeqProblems { display: flex; flex-direction: column; gap: .4em; }
+.foSeqProblems ul { margin: .3em 0 0 1.2em; padding: 0; }
+.foSeqWarnings { border: 1px solid #e0a100; border-radius: .4em; padding: .3em .7em; }
+.foSeqWarnings summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; }
+.foOrdersBar { margin-top: .4em; }
+/* picker */
+.foSeqPickerHost { border: 1px solid var(--fo-ws-line); border-radius: .4em; padding: .6em .8em; }
+.foSeqPickerHost h3 { margin: 0 0 .4em; }
+/* Viewing-order tab: the order and the picker. Stacked by default; on a wide screen the picker is a column beside the order that stays in view while the page
+   scrolls (below Jellyfin's header) and is as tall as the window allows, so its results no longer shrink off screen as the order grows. */
+.foOrdersSplit, .foOrdersMain { display: flex; flex-direction: column; gap: .7em; min-width: 0; }
+.foOrders { container-type: inline-size; } /* the tab's own width decides, not the window's (the dashboard menu and franchise list sit beside it) */
+@container (min-width: 70em) {
+  .foOrdersSplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(24em, 40%); gap: 1em; align-items: start; }
+  .foOrdersSplit > .foSeqPickerHost { --fo-pick-top: calc(var(--appBarHeight, 4em) + .75em); position: sticky; top: var(--fo-pick-top); z-index: 2; box-sizing: border-box;
+    max-height: calc(100vh - var(--fo-pick-top) - 4.5em); max-height: calc(100dvh - var(--fo-pick-top) - 4.5em); display: flex; flex-direction: column; background: var(--fo-ws-bg); }
+  .foOrdersSplit > .foSeqPickerHost .foPicker { flex: 1 1 auto; min-height: 0; }
+  .foOrdersSplit > .foSeqPickerHost .foPickList { flex: 1 1 auto; min-height: 10em; max-height: none; grid-template-columns: 1fr; }
+}
+.foPicker { display: flex; flex-direction: column; gap: .5em; }
+.foPickBar { display: flex; gap: .5em; }
+.foPickQ { flex: 1; min-width: 0; }
+.foPickFilters { display: flex; flex-wrap: wrap; gap: .5em .8em; }
+.foPickFilters label { display: flex; flex-direction: column; font-size: .85em; gap: .1em; }
+.foPickFilters label > span { color: var(--fo-ws-muted); }
+.foPickSeason { width: 6em; }
+/* The results take the room the screen has: up to 70% of its height (never less than before), and on a wide screen as many columns as fit. */
+.foPickList { list-style: none; margin: 0; padding: 0; max-height: max(26em, 70vh); max-height: max(26em, 70dvh); overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 36em), 1fr)); gap: .3em .5em; align-content: start; }
+.foPickText > .foWsChip { align-self: flex-start; } /* the tag fits its text, not the row */
+.foPickRow { display: flex; align-items: center; gap: .6em; padding: .3em .4em; border: 1px solid var(--fo-ws-line); border-radius: .3em; }
+.foPickAdded { opacity: .8; }
+.foPickThumb { width: 40px; height: 60px; font-size: 1.1em; }
+.foPickText { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.foPickText small { color: var(--fo-ws-muted); }
+.foPickActions { display: flex; flex-wrap: wrap; gap: .3em; justify-content: flex-end; }
+.foIsAdded { opacity: .6; }
+.foPickMore { align-self: center; }
+.foPickTarget { margin: 0 0 .4em; }
+.foBusy .foPickList { opacity: .7; }
+/* dialogs */
+.foWsModal > .foDialogWide, .foAnchorModal > .foAnchorBox { max-width: 44em; max-height: 90vh; overflow: auto; }
+.foAnchorBox { background: var(--fo-ws-surface); color: var(--fo-ws-text); border: 1px solid var(--fo-ws-line); border-radius: .5em; padding: 1em 1.2em; width: calc(100% - 2em); }
+.foAnchorSeasons { display: flex; flex-wrap: wrap; gap: .4em; }
+.foAnchorPick { text-align: left; padding: .4em .7em; border: 1px solid var(--fo-ws-line); border-radius: .3em; background: transparent; color: var(--fo-ws-text); cursor: pointer; min-height: 40px; font: inherit; }
+.foAnchorPick.foOn { border-color: var(--fo-ws-accent); box-shadow: inset 0 0 0 1px var(--fo-ws-accent); }
+.foAnchorPick:disabled { opacity: .45; cursor: not-allowed; }
+.foAnchorEpisodes { list-style: none; margin: .3em 0; padding: 0; max-height: 14em; overflow: auto; display: flex; flex-direction: column; gap: .25em; }
+.foAnchorEpisodes .foAnchorPick { width: 100%; }
+.foPlace { border: 1px solid var(--fo-ws-line); border-radius: .4em; margin: .6em 0; display: flex; gap: 1.2em; flex-wrap: wrap; }
+.foContext { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .2em; }
+.foContext li { padding: .3em .6em; border-radius: .3em; border: 1px solid var(--fo-ws-line); }
+.foContextAnchor { border-color: var(--fo-ws-accent) !important; }
+.foContextInserted { background: color-mix(in srgb, var(--fo-ws-accent) 18%, transparent); border-color: var(--fo-ws-accent) !important; display: flex; flex-direction: column; }
+.foDetailSeasons { display: flex; flex-direction: column; gap: .3em; }
+.foFormRow { display: flex; flex-wrap: wrap; gap: .5em .8em; align-items: flex-end; margin: .3em 0; }
+/* timeline preview */
+.foSeqPreview { border: 1px solid var(--fo-ws-line); border-radius: .4em; padding: .3em .8em .8em; }
+.foSeqPreview > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; font-weight: 600; }
+.foTlList { list-style: none; margin: .4em 0; padding: 0; max-height: 28em; overflow: auto; display: flex; flex-direction: column; gap: .2em; }
+.foTl { display: flex; gap: .6em; padding: .25em .5em; border-radius: .3em; border: 1px solid transparent; }
+.foTlNum { min-width: 3em; text-align: right; color: var(--fo-ws-muted); }
+.foTlName { display: flex; flex-direction: column; min-width: 0; }
+.foTlName small { color: var(--fo-ws-muted); }
+.foTlOther { background: rgba(185,138,224,.12); }
+.foTlPlaced { background: color-mix(in srgb, var(--fo-ws-accent) 15%, transparent); border-color: var(--fo-ws-accent); }
+@media (max-width: 700px) {
+  .foSeqMain { flex-wrap: wrap; }
+  .foSeqText { flex-basis: 55%; }
+  .foSeqActions { width: 100%; justify-content: flex-start; }
+  .foOrderSel { min-width: 0; width: 100%; }
+  .foSeqChildren { margin-left: .8em; }
+  .foPickRow { flex-wrap: wrap; }
+  .foPickActions { width: 100%; justify-content: flex-start; }
+  .foPickBar { flex-wrap: wrap; }
+}
+@media (pointer: coarse) { .foSeqBtn { min-width: 44px; min-height: 44px; } .foSeqCheck { width: 26px; height: 26px; } .foAnchorPick { min-height: 44px; } }
+.foOrdersHost { min-width: 0; }
+.foReset { margin-left: .8em; color: color-mix(in srgb, var(--fo-accent) 40%, var(--fo-fg)); }
+
+.foOrders [hidden], .foPicker [hidden], .foSeqMore[hidden], .foWsModal [hidden] { display: none !important; }
+
+/* ===== Phase 9.2.1 (0.6.1.0): layouts (List / Grid), By series browser, one Play control. Colours come from the theme (--fo-bg, --fo-fg, --fo-accent). ===== */
+.foApp { --fo-hit: 44px; --fo-chip: 32px; }
+
+/* Play: the same control on cards, inline cards and list rows. A 44 x 44 target holding a 32 px chip drawn in the theme's own colours (not black) and a 22 px play_arrow, centred. */
+.foPlay, .foEpPlay { width: var(--fo-hit); height: var(--fo-hit); min-width: 0; padding: 0; margin: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fo-fg, #fff); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; opacity: 1; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+.foPlay::before, .foEpPlay::before { content: ''; position: absolute; inset: calc((var(--fo-hit) - var(--fo-chip)) / 2); border-radius: 50%; box-sizing: border-box;
+  background: color-mix(in srgb, var(--fo-bg, #101010) 84%, transparent); border: 1px solid color-mix(in srgb, var(--fo-fg, #eee) 40%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); transition: background .15s, transform .1s; }
+.foPlay .foIc, .foEpPlay .foIc { position: relative; z-index: 1; display: block; width: 22px; height: 22px; margin: 0; font-size: 22px; line-height: 22px; vertical-align: baseline; }
+.foPlay:hover::before, .foEpPlay:hover::before { background: color-mix(in srgb, var(--fo-accent) 32%, var(--fo-bg, #101010)); }
+.foPlay:active::before, .foEpPlay:active::before { transform: scale(.9); background: color-mix(in srgb, var(--fo-accent) 48%, var(--fo-bg, #101010)); }
+.foApp .foPlay:focus-visible, .foApp .foEpPlay:focus-visible, .foApp .foLayoutBtn:focus-visible { outline: 2px solid var(--fo-accent); outline-offset: 1px; opacity: 1; }
+/* On a card the control sits at the bottom-right of the artwork, clear of the watched mark and count (top-right), the kind tag (top-left) and the progress bar (the bottom edge). */
+.foCell { container-type: inline-size; }
+.foCell > .foPlay, .foCell:has(.foBadge) > .foPlay { position: absolute; right: .1em; top: calc(150cqw - var(--fo-hit) - .25em); }
+.foCellWide > .foPlay, .foCellWide:has(.foBadge) > .foPlay { top: calc(56.25cqw - var(--fo-hit) - .25em); }
+.foEp > .foEpPlay { position: absolute; right: .1em; top: calc(56.25cqw - var(--fo-hit) - .25em); }
+.foRow .foPlay, .foEpisode .foPlay, .foEpList .foEpPlay { position: relative; top: auto; right: auto; opacity: 1; }
+
+/* List and Grid control: two icon buttons, the chosen one filled. */
+.foLayoutControl { display: inline-flex; border: 1px solid var(--fo-line); border-radius: .5em; overflow: hidden; flex: 0 0 auto; }
+.foLayoutBtn { margin: 0; min-width: 2.6em; min-height: 2.4em; padding: 0 .5em; border: 0; border-radius: 0; background: transparent; color: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.foLayoutBtn + .foLayoutBtn { border-left: 1px solid var(--fo-line); }
+.foLayoutBtn[hidden] { display: none; }
+.foLayoutBtn:hover { background: rgba(128,128,128,.25); }
+.foLayoutBtn.foOn { background: color-mix(in srgb, var(--fo-accent) 72%, #000); color: #fff; }
+.foLayoutBtn .foIc { font-size: 22px; }
+.foNoteRow { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin-bottom: .5em; }
+.foNoteRow .foNote { margin: 0; }
+/* touch devices (tablets included, which a narrow desktop window cannot tell apart) and small screens: 44 px targets */
+@media (pointer: coarse), (max-width: 1024px) { .foLayoutBtn { min-width: 44px; min-height: 44px; } }
+/* The Episodes heading with its Hide/Show episodes toggle (9.4.4); when hidden, the entry it would show follows as plain text. Wraps on narrow screens. */
+.foViewerHead { display: flex; flex-wrap: wrap; align-items: center; gap: .4em 1em; margin-bottom: .6em; }
+.foViewerHead .foSectionTitle { margin: 0; }
+.foViewerToggle { margin: 0; min-height: 44px; min-width: 44px; padding: 0 .9em 0 .6em; display: inline-flex; align-items: center; gap: .35em; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 22px; background: transparent; color: var(--fo-fg, inherit); font: inherit; font-size: .95em; cursor: pointer; }
+.foViewerToggle:hover { background: rgba(128,128,128,.2); }
+.foViewerToggle:focus-visible { outline: 2px solid var(--fo-accent); outline-offset: 2px; }
+.foViewerToggle .foIc { font-size: 22px; }
+.foViewerCurrent { flex-basis: 100%; }
+@media (min-width: 600px) { .foViewerCurrent { flex-basis: auto; } }
+
+/* The inline browser: series selector (By series), season controls of the shown series, tools at the right; wraps on narrow screens. */
+.foBrowserHead { flex-wrap: wrap; }
+.foSeasonControls { display: flex; align-items: center; min-width: 0; flex: 1 1 auto; }
+.foSeasonControls[hidden], .foChips[hidden] { display: none; }
+.foBrowserTools { margin-left: auto; display: flex; align-items: center; gap: .6em; flex: 0 0 auto; }
+.foSeriesSelect { background: rgba(128,128,128,.18); color: inherit; border: 1px solid var(--fo-line); border-radius: .4em; padding: .45em .7em; font: inherit; max-width: 100%; min-width: 12em; }
+.foSeriesSelect option { color: #000; }
+@media (pointer: coarse), (max-width: 640px) { .foSeriesSelect { min-height: 44px; } }
+@media (max-width: 640px) { .foSeriesSelect, .foSeasonControls { flex: 1 1 100%; width: 100%; } .foBrowserTools { margin-left: 0; width: 100%; justify-content: flex-end; } }
+/* List layout of the inline browser: the same cards as rows (thumbnail, text, Play), one per line, loaded as the end nears. */
+.foEpRow.foEpList { flex-direction: column; gap: 0; overflow: visible; scroll-snap-type: none; padding: .2em 0 1em; }
+.foEpRow.foEpList .foEp { flex: 0 0 auto; max-width: none; container-type: normal; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .6em; padding: .5em 0; border-bottom: 1px solid rgba(128,128,128,.15); }
+.foEpList .foEpLink { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 1em; align-items: center; }
+.foEpList .foEpText { padding: 0; }
+.foEpList .foEpTitle { white-space: normal; }
+.foEpList .foEpSentinel { flex: 0 0 1px; height: 1px; }
+@media (max-width: 640px) { .foEpList .foEpLink { grid-template-columns: 7em minmax(0, 1fr); gap: .6em; } }
+
+/* Timeline and Chronological in Grid layout: the same entries, wrapped. */
+.foList.foListGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.2em 1em; }
+@media (max-width: 640px) { .foList.foListGrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1em .6em; } }
+.foKindPill { display: inline-block; padding: 0 .45em; border-radius: .3em; background: color-mix(in srgb, var(--fo-accent) 25%, transparent); font-size: .9em; }
+@media (prefers-reduced-motion: reduce) { .foPlay::before, .foEpPlay::before { transition: none; } }
+
+.foNoteRow .foSectionTitle { margin: 0; }
+
+/* ---- Phase 9.4.1B: timeline navigation bar (search, series, season, position, Next Up, beginning), loading state and jump highlight */
+/* Sticky at the top of .foApp while its .foTlSection is on screen (released at the timeline's end); opaque, and padded rather than margined so it covers what scrolls under it.
+   Above the cards (z-index 1) and the jump highlight; its own results dropdown (z-index 20, inside it) still opens over the list. */
+.foTlNav { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; margin: .25em 0 0; padding: .5em 0 1em; position: sticky; top: 0; z-index: 5; background: var(--fo-bg, #101010); } /* margin was .25em 0 1em */
+.foTlSection .foList > [data-index] { scroll-margin-top: calc(var(--fo-tl-nav, 0px) + .5em); } /* --fo-tl-nav: the bar's measured height (browser.js) */
+.foTlCountShort { display: none; }
+.foTlFind { position: relative; flex: 1 1 18em; min-width: 12em; }
+.foTlSearch { width: 100%; box-sizing: border-box; }
+.foTlSeries, .foTlSeason { flex: 0 1 14em; min-width: 8em; max-width: 22em; }
+.foTlGo { display: inline-flex; gap: .3em; align-items: center; }
+.foTlPos { width: 6em; }
+.foTlBtn { display: inline-flex; align-items: center; gap: .3em; margin: 0; padding: .45em .9em; }
+.foTlBtn .foIc { font-size: 1.2em; }
+.foTlCount { opacity: .7; font-size: .9em; margin-left: auto; white-space: nowrap; }
+.foTlResults { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + .25em); margin: 0; padding: .3em; list-style: none; max-height: 22em; overflow-y: auto;
+  background: var(--fo-bg, #181818); color: var(--fo-fg, inherit); border: 1px solid rgba(128,128,128,.45); border-radius: .4em; box-shadow: 0 .4em 1.2em rgba(0,0,0,.35); }
+.foTlResult { display: block; width: 100%; text-align: left; padding: .5em .6em; border: 0; border-radius: .3em; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.foTlResult:hover, .foTlResult:focus { background: rgba(128,128,128,.22); outline: none; }
+.foTlResult:focus-visible { outline: 2px solid currentColor; }
+.foTlResults .foHint { padding: .4em .6em; }
+.foLoading { opacity: .75; }
+.foFlash { animation: foFlash 2s ease-out 1; border-radius: .4em; }
+@keyframes foFlash { 0%, 35% { box-shadow: 0 0 0 3px var(--fo-accent, #00a4dc); background-color: color-mix(in srgb, var(--fo-accent, #00a4dc) 18%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { .foFlash { animation: none; box-shadow: 0 0 0 3px var(--fo-accent, #00a4dc); } }
+@media (max-width: 640px) {
+  /* Two rows: the search with a compact counter at its right end; then series, season, position + Go, and icon-only Next Up and Beginning. */
+  .foTlNav { gap: .4em; padding-top: 6px; }
+  .foTlFind { flex-basis: 100%; }
+  .foTlSearch { height: 40px; padding-right: 8em; }
+  .foTlNav .foInput, .foTlBtn { min-height: 40px; box-sizing: border-box; }
+  .foTlSeries, .foTlSeason { flex: 1 1 0; min-width: 0; max-width: none; }
+  .foTlPos { width: 4.6em; }
+  .foTlBtn { padding: .45em .55em; min-width: 40px; justify-content: center; }
+  .foTlBtnText { display: none; }
+  .foTlCount { position: absolute; top: 6px; right: .6em; height: 40px; display: flex; align-items: center; margin: 0; font-size: .8em; pointer-events: none; }
+  .foTlCountFull { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .foTlCountShort { display: inline; }
+}
+
+/* ---- Phase 9.4.1B: the inline episode browser's wrapping Grid (List above); cards keep their 16:9 thumbnails and play button */
+.foEpRow.foEpGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14em, 1fr)); gap: 1.1em .9em; overflow: visible; scroll-snap-type: none; padding: .3em .1em 1em; }
+.foEpRow.foEpGrid .foEp { flex: none; width: auto; max-width: none; }
+.foEpRow.foEpGrid .foEpSentinel { grid-column: 1 / -1; height: 1px; }
+@media (max-width: 640px) { .foEpRow.foEpGrid { grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr)); gap: .9em .6em; } }
+
+/* ---- Phase 9.4.1B (backlog 9.4.4 item): posters keep 2:3 and thumbnails 16:9. A poster in a 16:9 frame is shown whole (contain), never stretched or cropped. */
+.foImage.foPosterFit { background-size: contain; background-color: color-mix(in srgb, var(--fo-fg, #fff) 9%, transparent); }
+.foEpImage.foPosterFit img { object-fit: contain; }
+.foEpImage.foPosterFit { background: color-mix(in srgb, var(--fo-fg, #fff) 9%, transparent); }
+@media (max-width: 640px) { .foNoteRow { flex-wrap: wrap; } .foNoteRow > .foNote { flex: 1 1 100%; } }
+/* 0.7.0.1: films and series are native 2:3 portrait cards beside 16:9 episode cards (Grid); cards align to the top of their row. List keeps its thumbnails. */
+.foList.foListGrid { align-items: start; }
+.foEpRow:not(.foEpList) { align-items: flex-start; }
+.foEpRow.foEpGrid { align-items: start; }
+.foEpRow:not(.foEpList) .foEp.foEpPoster .foEpImage { aspect-ratio: 2 / 3; }
+.foEpRow:not(.foEpList):not(.foEpGrid) > .foEp.foEpPoster { flex: 0 0 9em; }
+.foEpRow:not(.foEpList) > .foEp.foEpPoster > .foEpPlay { top: calc(150cqw - var(--fo-hit) - .25em); }
+.foEpRow:not(.foEpList) .foEp.foEpPoster .foEpImage.foPosterFit img { object-fit: cover; }
+
+/* Phase 9.4.2: date diagnostics and corrections (Dates tab of the workspace). Theme variables only; the table becomes cards on narrow screens. */
+.foDates { display: flex; flex-direction: column; gap: .7em; }
+.foDtView { display: inline-flex; align-items: center; gap: .5em; }
+.foDtCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr)); gap: .5em; }
+.foDtCard { display: flex; flex-direction: column; align-items: flex-start; gap: .1em; padding: .55em .75em; min-height: 44px; border: 1px solid var(--fo-ws-line); border-radius: .4em;
+  background: var(--fo-ws-surface); color: var(--fo-ws-text); font: inherit; text-align: left; cursor: pointer; }
+.foDtCard.static { cursor: default; }
+.foDtCard b { font-size: 1.35em; line-height: 1.2; }
+.foDtCard span { color: var(--fo-ws-muted); font-size: .85em; }
+.foDtCard.warn b { color: #e0a100; }
+.foDtCard.accent b { color: var(--fo-ws-accent); }
+.foDtCard.on { border-color: var(--fo-ws-accent); box-shadow: inset 0 0 0 1px var(--fo-ws-accent); }
+.foDtControls, .foDtBulk, .foDtPager { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+.foDtControls .foInput { min-height: 40px; }
+.foDtControls input[type="search"] { flex: 1 1 16em; min-width: 12em; }
+.foDtBulk { padding: .5em; border: 1px solid var(--fo-ws-line); border-radius: .4em; background: var(--fo-ws-surface); }
+.foDtBulk .emby-button { min-height: 40px; margin: 0; }
+.foDtSet { display: inline-flex; gap: .3em; align-items: center; }
+.foDtDate { min-height: 40px; color-scheme: light dark; }
+.foDtSep { width: 1px; align-self: stretch; background: var(--fo-ws-line); }
+.foDtPager { justify-content: center; }
+.foDtTableWrap { overflow-x: auto; }
+.foDtTable { width: 100%; border-collapse: collapse; font-size: .92em; }
+.foDtTable th { text-align: left; font-weight: 600; color: var(--fo-ws-muted); padding: .4em .5em; border-bottom: 1px solid var(--fo-ws-line); white-space: nowrap; }
+.foDtTable td { padding: .45em .5em; border-bottom: 1px solid var(--fo-ws-line); vertical-align: top; }
+.foDtTable tr.on td { background: color-mix(in srgb, var(--fo-ws-accent) 12%, transparent); }
+.foDtTable tr.foDtChanged td:first-child { box-shadow: inset 3px 0 0 var(--fo-ws-accent); }
+.foDtTable input[type="checkbox"] { width: 1.2em; height: 1.2em; margin: .1em; }
+.foDtPick { width: 2em; }
+.foDtPos { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.foDtEntry b { display: block; }
+.foDtEntry small, .foDtFile small, .foDtWas { display: block; color: var(--fo-ws-muted); }
+.foDtFile small { max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foDtSuggest { color: var(--fo-ws-accent); font-weight: 600; }
+.foDtBad { color: #d9534f; }
+.foDtNone { color: var(--fo-ws-muted); }
+.foDtNotes summary { display: inline-flex; gap: .5em; cursor: pointer; list-style: none; min-height: 32px; align-items: center; }
+.foDtNotes summary::-webkit-details-marker { display: none; }
+.foDtNotes ul { margin: .3em 0 0; padding-left: 1.1em; max-width: 32em; }
+.foDtNotes li.review { color: var(--fo-ws-muted); }
+.foDtWarn, .foDtReview { display: inline-flex; align-items: center; gap: .1em; }
+.foDtWarn .foWsIcon { color: #e0a100; font-size: 1.1em; }
+.foDtReview .foWsIcon { font-size: 1.1em; }
+@media (max-width: 760px) {
+  .foDtTable thead { display: none; }
+  .foDtTable, .foDtTable tbody, .foDtTable tr, .foDtTable td { display: block; }
+  .foDtTable tr { position: relative; padding: .5em .5em .5em 2.6em; border-bottom: 1px solid var(--fo-ws-line); }
+  .foDtTable td { border: 0; padding: .15em 0; }
+  .foDtTable td.foDtPick { position: absolute; left: .4em; top: .55em; padding: 0; }
+  .foDtTable td[data-label]:not(.foDtEntry)::before { content: attr(data-label) ': '; color: var(--fo-ws-muted); }
+  .foDtTable tr.foDtChanged td:first-child { box-shadow: none; }
+  .foDtTable tr.foDtChanged { box-shadow: inset 3px 0 0 var(--fo-ws-accent); }
+  .foDtFile small { max-width: 100%; white-space: normal; word-break: break-all; }
+  .foDtSep { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .foDtCard { transition: none; } }
+
+/* Batch F dashboard */
+.foGeneral, .foOrderTools { display: grid; gap: .85em; grid-template-columns: minmax(0, 1fr); }
+.foGeneral summary { cursor: pointer; padding: .75em 0; color: var(--fo-ws-accent); }
+.foOrderTools .foRowActions [aria-pressed=true] { background: var(--fo-ws-accent); color: #101010; }
+.foSourceDialog { width: min(42em, 94vw); max-height: 85vh; overflow: auto; border-radius: .65em; background: var(--fo-ws-surface); color: var(--fo-ws-text); border: 1px solid var(--fo-ws-line); padding: 1.2em; }
+.foSourceDialog::backdrop { background: rgba(0,0,0,.65); }
+.foSourceRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6em; padding: .7em 0; }
+.foSourceRow > :first-child { flex: 1 1 12em; min-width: 0; }
+.foSourceDialog .foSourceRow { border-bottom: 1px solid var(--fo-ws-line); }
+.foSourceRow small { display: block; color: var(--fo-ws-muted); }
+.foSourceDialog, .foSourceRow, .foWsMember { overflow-wrap: anywhere; }
+.foWorkspace .foWsGrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); }
+.foWorkspace .foWsMember { grid-template-columns: auto minmax(0, 1fr); }
+.foWorkspace .foRowActions input { min-width: 0; max-width: 100%; }
+
+/* Small screens: leave space for the device inset and let long library names wrap. */
+.foIc { flex: none; pointer-events: none; }
+.foIc.foIcon { font-size: 4em; }
+.foWide .foIc.foIcon { font-size: 2.5em; }
+.foChevron { display: inline-flex; }
+.foApp { padding-bottom: calc(4em + env(safe-area-inset-bottom, 0px)); }
+.foWsSavebar { flex-wrap: wrap; padding-bottom: calc(.6em + env(safe-area-inset-bottom, 0px)); }
+.foWsSavebar .foWsNeeds:empty { display: none; }
+.foWsModal > div, .foSourceDialog {
+  box-sizing: border-box; max-height: 90vh; max-height: 90dvh;
+  overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
+}
+.foWorkspace :is(.foWsSlot, .foPlace, .foField, .foWsWork, .foWsPanel, .foDtView, .foPickFilters label),
+.foWsModal :is(.foPlace, .foField) { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.foWorkspace .foWsDropText, .foWorkspace .foWsMember, .foWorkspace .foWsHead,
+.foWorkspace .foSeqText, .foWorkspace .foPickText, .foWorkspace .foWsDanger { overflow-wrap: anywhere; }
+.foWorkspace .foWsItem { grid-template-columns: auto minmax(0, 1fr) auto; }
+@media (max-width: 800px) {
+  .foWsShell { grid-template-columns: minmax(0, 1fr); }
+  .foWorkspace .foWsMobile, .foWorkspace .foWsSavebar, .foWorkspace .foWsCard,
+  .foWorkspace .foWsDanger, .foNewBox, .foPluginMgmt { max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+  .foWorkspace .foWsMobile, .foWorkspace .emby-button, .foWsModal .emby-button,
+  .foNewBox .emby-button, .foPluginMgmt .emby-button {
+    white-space: normal; max-width: 100%; min-height: 44px; margin: 0;
+  }
+  .foWorkspace .foWsMobile { margin-bottom: .5em; }
+  .foWorkspace .foTab { min-height: 44px; padding: .4em .65em; white-space: normal; }
+  .foWorkspace .foTabs { justify-content: center; }
+  .foWorkspace .foWsSavebar > span:empty { display: none; }
+  .foWorkspace .foWsSavebar { justify-content: flex-end; gap: .4em; }
+  .foWorkspace .foWsSavebar .foWsChip { margin-inline-end: auto; }
+  .foWorkspace .foWsSavebar .foWsNeeds { flex-basis: 100%; }
+  .foWorkspace .foWsMode, .foWorkspace .foAnchorPick, .foWsModal .foAnchorPick { min-height: 44px; }
+  .foWorkspace .foSeqBtn, .foWorkspace .foHandle { min-width: 44px; padding: 0; }
+  .foWorkspace .foSeqActions { gap: .2em; }
+  .foWorkspace .foSeqText { flex: 1 1 6em; }
+  .foWorkspace .foSeqChildren { margin-inline-start: .35em; padding-inline-end: 0; }
+  .foWorkspace .foSeqBulk { position: static; }
+  .foWorkspace .foDtSet, .foWorkspace .foDtView { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .foWorkspace .foDtCards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5em), 1fr)); }
+  .foWorkspace .foDtCard { overflow-wrap: anywhere; min-width: 0; }
+  .foWorkspace .foDtTable td, .foWorkspace .foWsChip { overflow-wrap: anywhere; white-space: normal; }
+  .foWorkspace .foDtTable input[type=checkbox], .foWorkspace .foSeqCheck { width: 24px; height: 24px; }
+  .foWorkspace .foWsDropText { flex: auto; width: 100%; }
+  .foWorkspace .foWsOverview { grid-template-columns: auto minmax(0, 1fr); }
+  .foWorkspace .foOrderField, .foWorkspace .foPickFilters label { flex: 1 1 12em; }
+  :is(.foWorkspace, .foWsModal, .foNewBox, .foApp) :is(select, textarea, input:not([type=checkbox],[type=radio])) {
+    min-width: 0; max-width: 100%; box-sizing: border-box; min-height: 44px; font-size: max(16px, 1em);
+  }
+}
+@media (max-width: 640px) {
+  .foApp .foHeroInner, .foApp .foBody { padding-left: max(3%, env(safe-area-inset-left, 0px)); padding-right: max(3%, env(safe-area-inset-right, 0px)); }
+  .foApp .foItemName, .foApp .foMeta, .foApp .foSectionTitle, .foApp .foEpisode .foName,
+  .foApp .foEpList .foEpTitle { white-space: normal; overflow-wrap: anywhere; }
+  .foApp .foNext, .foApp .foNextChip, .foApp .foBrowserTools { width: 100%; min-width: 0; box-sizing: border-box; }
+  .foApp .foModes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45em; }
+  .foApp .foMode { min-width: 0; white-space: normal; padding: .45em .3em; overflow-wrap: anywhere; }
+  .foApp .foMode:nth-child(odd):not(:has(~ .foMode)), .foApp .foSelect, .foApp .foReset { grid-column: 1 / -1; }
+  .foApp .foSelectBox { flex: 1; }
+  .foApp .foReset { margin: 0; justify-content: center; }
+  .foApp .foSeriesSelect, .foApp .foSeasonControls, .foApp .foSelect { min-width: 0; box-sizing: border-box; }
+  .foApp .foTlFind { min-width: 0; }
+  .foApp .foTlCount, .foApp .foTlSearch { height: 44px; }
+  .foApp .foTlBtn { min-height: 44px; min-width: 44px; }
+  .foApp .foTlResult { min-height: 44px; overflow-wrap: anywhere; }
+  .foApp .foTlResults { max-height: min(22em, 42vh); max-height: min(22em, 42dvh); overscroll-behavior: contain; }
+  .foApp .foRow { grid-template-columns: minmax(2em, auto) min(23vw, 6em) minmax(0, 1fr) auto; gap: .35em; }
+  .foApp .foRow .foName, .foApp .foRow .foSub { white-space: normal; overflow-wrap: anywhere; }
+  .foApp .foEpisode { grid-template-columns: min(28vw, 7em) minmax(0, 1fr) auto; }
+  .foApp .foEpList .foEpLink { grid-template-columns: min(28vw, 7em) minmax(0, 1fr); }
+}
+/* Give the series and season menus a full row instead of squeezing them between jump buttons. */
+@media (max-width: 480px) {
+  .foApp .foTlNav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-bottom: .45em; }
+  .foApp .foTlFind { grid-column: 1 / -1; }
+  .foApp .foTlSeries, .foApp .foTlSeason, .foApp .foTlGo { grid-column: span 2; width: 100%; }
+  .foApp .foTlPos { flex: 1; width: 0; }
+  .foApp .foTlBtn { padding-inline: .35em; }
+  .foApp .foTlSearch { padding-right: 6.5em; }
+  .foWorkspace .foWsOverview { grid-template-columns: minmax(0, 1fr); }
+  .foWorkspace .foSeqThumb, .foWorkspace .foSeqGroupIcon { display: none; }
+}
+@media (max-height: 500px) {
+  .foApp .foTlNav, .foWorkspace .foWsSavebar, .foWorkspace .foSeqBulk { position: relative; }
+  .foApp .foTlSection .foList > [data-index] { scroll-margin-top: .5em; }
+}
+.foApp .foSeasonControls[hidden], .foApp .foSeriesSelect[hidden], .foApp .foChips[hidden] { display: none; }
+
+/* ---- templates (Phase 9.5.1) */
+.foWsModal > .foTplDialog { max-height: 92vh; overflow: auto; }
+.foWsModal > .foDialogWide.foTplDialog { max-width: 60em; }
+.foTplBody > .foWsCard { margin: .8em 0; }
+.foTplFoot { position: sticky; bottom: -1em; background: var(--fo-ws-surface); padding: .6em 0 .2em; align-items: center; }
+.foTplGrow { flex: 1; }
+.foTplFile { display: flex; gap: .8em; align-items: center; }
+.foTplFileIcon { width: 2.4em; height: 2.4em; border-radius: .4em; display: grid; place-items: center; font-weight: 700; color: var(--fo-ws-accent); background: color-mix(in srgb, var(--fo-ws-accent) 15%, transparent); flex: none; }
+.foTplChip { display: inline-block; padding: 0 .6em; border-radius: 1em; font-size: .8em; border: 1px solid var(--fo-ws-line); color: var(--fo-ws-muted); }
+.foTplTargets { display: grid; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); gap: .7em; }
+.foTplTarget { display: flex; flex-direction: column; gap: .4em; border: 1px solid var(--fo-ws-line); border-radius: .5em; padding: .7em .8em; cursor: pointer; }
+.foTplTarget.selected { border-color: var(--fo-ws-accent); box-shadow: inset 0 0 0 1px var(--fo-ws-accent); }
+.foTplTargetHead { font-weight: 600; }
+.foTplSummary { display: flex; gap: .5em; flex-wrap: wrap; margin-bottom: .6em; }
+.foTplPill { padding: .1em .7em; border-radius: 1em; font-size: .85em; font-weight: 600; }
+.foTplPill.found { background: rgba(82,181,75,.18); color: #8fd88a; }
+.foTplPill.ambiguous { background: rgba(232,163,61,.18); color: #f0c27e; }
+.foTplPill.missing { background: rgba(204,75,75,.2); color: #f0a0a0; }
+.foTplTable { width: 100%; border-collapse: collapse; }
+.foTplTable th { text-align: left; font-weight: 500; color: var(--fo-ws-muted); font-size: .85em; padding: .3em .4em; border-bottom: 1px solid var(--fo-ws-line); }
+.foTplTable td { padding: .6em .4em; border-bottom: 1px solid rgba(128,128,128,.18); vertical-align: top; }
+.foTplTable td:first-child { width: 30%; } .foTplTable td:nth-child(2) { width: 13%; white-space: nowrap; }
+.foTplKind { font-size: .75em; letter-spacing: .04em; text-transform: uppercase; color: var(--fo-ws-muted); }
+.foTplIds { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8em; color: var(--fo-ws-muted); overflow-wrap: anywhere; }
+.foTplStatusDot::before { content: ''; display: inline-block; width: .6em; height: .6em; border-radius: 50%; margin-right: .4em; background: currentColor; }
+.foTplStatusDot.found { color: #52b54b; } .foTplStatusDot.ambiguous { color: #e8a33d; } .foTplStatusDot.missing { color: #cc4b4b; }
+.foTplChoices { display: flex; flex-direction: column; gap: .35em; }
+.foTplOpt { display: block; } .foTplOpt input[type=radio] { margin: 0 .3em 0 0; vertical-align: middle; }
+.foTplFinder summary { cursor: pointer; } .foTplFound { display: flex; flex-wrap: wrap; gap: .3em; margin-top: .3em; }
+.foTplList { margin: .3em 0; padding-left: 1.3em; } .foTplList li { margin: .2em 0; }
+.foTplNote { border-left: 3px solid #7aa7ff; padding: .4em .7em; background: rgba(122,167,255,.08); border-radius: 0 .4em .4em 0; }
+.foTplStatus:empty { display: none; }
+.foTplCard .foTplCardHead { display: flex; justify-content: space-between; gap: 1em; align-items: baseline; }
+.foTplVotes { white-space: nowrap; }
+.foTplReviews { margin: .4em 0; padding-left: 1.2em; font-size: .9em; } .foTplReviews li { margin: .2em 0; overflow-wrap: anywhere; }
+.foTplFoot .foTplBlocked { color: #f0b04a; opacity: 1; }
+.foTplWarn { border-left: 3px solid #f0b04a; padding: .45em .75em; margin: .4em 0; background: rgba(240,176,74,.1); border-radius: 0 .4em .4em 0; font-size: .9em; }
+
+/* ---- 1.0.0.2: follow the active skin. Skins built on ElegantFin (NetFin and the KefinTweaks skins among them) keep their look in variables (--uiAccentColor,
+   --smallRadius, --highlightOutlineColor, --dimTextColor); where a skin has none, the stock Jellyfin values below apply, so the stock theme looks as before. ---- */
+.foApp { --fo-radius: var(--smallRadius, .4em); }
+.foApp .foImage, .foApp .foEpImage, .foApp .foEpLink, .foApp .foPoster, .foApp .foNextChip { border-radius: var(--fo-radius); }
+.foApp .foThumb .foImage { border-radius: var(--smallerRadius, .3em); }
+/* Skins lay out their detail page's info rows in their own way (NetFin centres them under a large title); the franchise page's row stays at the start, under the name. */
+.foApp .foMeta.itemMiscInfo { justify-content: flex-start !important; align-items: center !important; }
+.foNameContainer { display: block; }
+.foNameContainer > .foItemName { margin: 0 0 .3em; }
+/* Muted text in the skin's dimmed colour where it has one. */
+.foApp .foSub, .foApp .foEpMeta, .foApp .foEpNum, .foApp .foHint, .foApp .foNote, .foApp .foNextLabel { color: var(--dimTextColor, inherit); }
+/* The cards answer the pointer the way the skin's own cards do: a slight zoom, and the skin's highlight outline where it has one (none in the stock theme). */
+.foApp .foImage, .foApp .foEpImage { transition: transform .2s ease, box-shadow .2s ease; }
+@media (hover: hover) {
+  .foApp .foCell:hover .foImage, .foApp .foThumb:hover .foImage, .foApp .foEpLink:hover .foEpImage { transform: scale(1.02); box-shadow: 0 0 0 calc(var(--borderWidth, 0em) * 2) var(--highlightOutlineColor, transparent); }
+}
+.foApp .foNextUp .foEpImage { box-shadow: 0 0 0 2px var(--fo-accent); }
+@media (prefers-reduced-motion: reduce) { .foApp .foImage, .foApp .foEpImage { transition: none; } .foApp .foCell:hover .foImage, .foApp .foThumb:hover .foImage, .foApp .foEpLink:hover .foEpImage { transform: none; } }
+
+/* Collection metadata (Appearance tab): Identify for the franchise's collection. */
+.foCmStatus { display: flex; gap: 1em; align-items: flex-start; flex-wrap: wrap; }
+.foCmPoster { width: 6.5em; aspect-ratio: 2 / 3; object-fit: cover; border-radius: .3em; display: block; background: rgba(128,128,128,.15); }
+.foCmPoster.empty, .foCmThumb.empty { display: flex; align-items: center; justify-content: center; color: var(--fo-ws-muted); font-size: .8em; text-align: center; }
+.foCmFacts { flex: 1 1 18em; min-width: 0; }
+.foCmFacts > p { margin: 0 0 .4em; }
+.foCmFacts a { color: var(--fo-ws-accent); }
+.foCmOverview { color: var(--fo-ws-muted); margin: .3em 0; max-width: 60em; }
+.foCmOverview.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.foCmNote { border-left: 3px solid var(--fo-ws-accent); padding-left: .5em; }
+.foCmSearch { margin-top: .8em; border-top: 1px solid var(--fo-ws-line); padding-top: .8em; display: flex; flex-direction: column; gap: .5em; }
+.foCmForm { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+.foCmForm label { display: inline-flex; gap: .4em; align-items: center; white-space: nowrap; }
+.foCmResults:focus { outline: none; }
+.foCmQuery { width: min(22em, 60vw); }
+.foCmResults { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 30em), 1fr)); gap: .5em; max-height: max(24em, 60vh); overflow: auto; }
+.foCmResult { display: flex; gap: .7em; align-items: center; padding: .5em; border: 1px solid var(--fo-ws-line); border-radius: .4em; }
+.foCmThumb { width: 3.6em; aspect-ratio: 2 / 3; object-fit: cover; border-radius: .25em; flex: none; background: rgba(128,128,128,.15); }
+.foCmText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .15em; }
+.foCmResult > button { flex: none; }
