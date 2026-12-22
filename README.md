@@ -38,7 +38,7 @@ Ferrofin adopts databases of Jellyfin 10.11.8 to 10.11.11 and 12.0 to 12.4.
 ### 1. Build the plugin
 
 ```bash
-git clone -b claude/franchise-organizer-poc https://github.com/robzombie91/ferrofin-franchise-organizer
+git clone https://github.com/robzombie91/ferrofin-franchise-organizer
 ```
 
 ```bash
