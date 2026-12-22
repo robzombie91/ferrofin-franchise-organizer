@@ -4,7 +4,7 @@
 # RUN_DIR (default ~/run) holds the binary, data and logs. Nothing here is a real server.
 set -euo pipefail
 RUN_DIR="${RUN_DIR:-$HOME/run}"
-BIN="${FERROFIN_BIN:-$(ls "$RUN_DIR"/dl/ferrofin-v1.6.0-*/ferrofin-server | head -n1)}"
+BIN="${FERROFIN_BIN:-$(ls "$RUN_DIR"/dl/ferrofin-v1.6.0-*/ferrofin-server 2>/dev/null | head -n1 || true)}"
 PORT="${PORT:-18096}"
 PLUGIN_ID=d89ae449-6231-413b-b41c-3b68a8d851ca
 PID="$RUN_DIR/server.pid"
