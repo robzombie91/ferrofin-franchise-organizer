@@ -8,4 +8,5 @@ publish.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# The server's own item objects are passed through; preserve_order keeps their fields as sent.
+serde_json = { version = "1", features = ["preserve_order"] }
