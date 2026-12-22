@@ -17,6 +17,8 @@ pub const MORE: Id = Id(0xf2);
 pub const MAIN: Id = Id(0x100);
 pub const NEXT: Id = Id(0x200);
 pub const FILM: Id = Id(0x300);
+pub const BOX: Id = Id(0x400);
+pub const BOXES: Id = Id(0xf4);
 
 pub struct Server {
     pub items: RefCell<Vec<Value>>,
@@ -74,6 +76,8 @@ impl Server {
             }
             // The leak: ids are not checked against the user.
             ["Items"] if q.contains_key("ids") => list(items.iter().filter(|i| q["ids"].split(',').any(|id| i["Id"] == id)).map(shown).collect()),
+            // With a collection, a request that names no user gets that in place of its members (here: everything).
+            ["Items"] if user.is_none() && q.get("collapseBoxSetItems") != Some(&"false") && find(&BOX.to_string()).is_some() => list(items.iter().filter(|i| i["Type"] == "BoxSet").map(shown).collect()),
             ["Items"] => list(items.iter().filter(|i| may(i) && q["includeItemTypes"].split(',').any(|t| i["Type"] == t)).map(shown).collect()),
             ["Items", id] => find(id).map(shown),
             ["Shows", id, "Episodes"] => find(id).and_then(|_| list(items.iter().filter(|i| i["SeriesId"] == id).map(shown).collect())),

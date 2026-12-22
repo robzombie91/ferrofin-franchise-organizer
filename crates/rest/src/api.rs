@@ -4,6 +4,7 @@
 //! The server lets anyone reach these routes. Every one checks who is asking before anything is read, and answers for that
 //! user only; the id comes from the server's own authentication, never from the request.
 
+use crate::settings::Settings;
 use crate::{Cache, Fetch, Lookup, UserLibrary};
 use franchise_core::browse::{check_paging, visible_members, visible_sources, Browser, Item, Library};
 use franchise_core::model::Franchise;
@@ -95,11 +96,15 @@ struct LibraryEntry<'a> {
     library_ids: Vec<Id>,
     image_item_id: Id,
     hide_originals: bool,
-    member_ids: [Id; 0],
+    /// What the card replaces in listings: only filled when the originals are hidden.
+    member_ids: Vec<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sort_name: Option<&'a str>,
     members: Vec<Id>,
 }
 
 const INDEX: &str = "franchises";
+const SETTINGS: &str = "settings";
 
 fn key(id: Id) -> String {
     format!("franchise:{id}")
@@ -110,6 +115,7 @@ type Documents = Rc<Vec<Rc<Franchise>>>;
 pub struct Api {
     pub cache: Cache,
     documents: RefCell<Option<Documents>>,
+    settings: RefCell<Option<Rc<Settings>>>,
 }
 
 struct Query<'a>(&'a str);
@@ -167,7 +173,7 @@ fn id(text: &str) -> Result<Id> {
 
 impl Api {
     pub fn new(instance: String) -> Self {
-        Self { cache: Cache::new(instance), documents: RefCell::default() }
+        Self { cache: Cache::new(instance), documents: RefCell::default(), settings: RefCell::default() }
     }
 
     pub fn handle(&self, r: &Request, fetch: &dyn Fetch, store: &dyn Store) -> Response {
@@ -176,9 +182,10 @@ impl Api {
         }
         let segments: Vec<&str> = r.path.trim_matches('/').split('/').collect();
         let result = match (r.method, segments[..].first().copied()) {
-            (_, Some("Health" | "Import")) if !r.is_admin => return Response::refused(403, "Only an administrator can do this."),
+            (_, Some("Health" | "Import" | "Settings")) if !r.is_admin => return Response::refused(403, "Only an administrator can do this."),
             ("GET", Some("Health")) if segments.len() == 1 => self.health(fetch, store),
             ("POST", Some("Import")) if segments.len() == 1 => self.import(r.body, store),
+            ("POST", Some("Settings")) if segments.len() == 1 => self.import_settings(r.body, store),
             ("DELETE", Some("Import")) if segments.len() == 2 => self.remove(segments[1], store),
             ("GET", _) => match r.user {
                 Some(user) => self.read(&segments, &Query(r.query), user, fetch, store),
@@ -234,8 +241,8 @@ impl Api {
                 // Saving is not ported; the page then keeps its choices for the visit.
                 Ok(Response::ok(&json!({"Stale": false, "Rev": 0})))
             }
-            ["PageInfo", doc] => page_info(&library, &*find(doc)?),
-            ["LibraryEntries"] => library_entries(&library, &documents),
+            ["PageInfo", doc] => page_info(&library, &*find(doc)?, &*self.settings(store)?),
+            ["LibraryEntries"] => library_entries(&library, &documents, &*self.settings(store)?),
             ["Franchises", doc, "Views", rest @ ..] => {
                 let doc = find(doc)?;
                 let browser = Browser::new(&library, &doc, library.timelines())?;
@@ -294,6 +301,24 @@ impl Api {
         Ok(Response::ok(&json!({"Id": doc.id, "Name": doc.name, "Sources": doc.sources.len(), "Views": doc.views.len()})))
     }
 
+    /// Takes the C# plugin's settings.json as it is. Replaces an earlier import.
+    fn import_settings(&self, body: &[u8], store: &dyn Store) -> Result<Response> {
+        let settings: Settings = serde_json::from_slice(body).map_err(|e| Error::new(ErrorKind::Invalid, format!("This is not a settings file this version can read: {e}")))?;
+        self.write(store, SETTINGS, Some(body.to_vec()))?;
+        let hiding: Vec<Id> = self.documents(store)?.iter().map(|d| d.id).filter(|d| settings.hides_originals(*d)).collect();
+        Ok(Response::ok(&json!({"HideOriginals": hiding})))
+    }
+
+    fn settings(&self, store: &dyn Store) -> Result<Rc<Settings>> {
+        if let Some(known) = &*self.settings.borrow() {
+            return Ok(known.clone());
+        }
+        let read = |b: Vec<u8>| serde_json::from_slice(&b).map_err(|e| Error::new(ErrorKind::Unavailable, format!("The stored settings cannot be read: {e}")));
+        let settings: Rc<Settings> = Rc::new(store.get(SETTINGS).map(read).transpose()?.unwrap_or_default());
+        *self.settings.borrow_mut() = Some(settings.clone());
+        Ok(settings)
+    }
+
     fn remove(&self, text: &str, store: &dyn Store) -> Result<Response> {
         let id = id(text)?;
         let mut known = ids(store)?;
@@ -313,6 +338,7 @@ impl Api {
     fn write(&self, store: &dyn Store, key: &str, value: Option<Vec<u8>>) -> Result<()> {
         // A file imported again may have the same revision, so nothing built from the old one is kept.
         self.documents.take();
+        self.settings.take();
         self.cache.library_changed();
         store.set(key, value).map_err(|e| Error::new(ErrorKind::Invalid, format!("The server refused to store it: {e}")))
     }
@@ -332,7 +358,14 @@ impl Api {
                         problems.push(json!({"Source": source.id, "Title": source.reference.title, "Problem": format!("{found:?}")}));
                     }
                 }
-                franchises.push(json!({"Id": doc.id, "Name": doc.name, "Sources": doc.sources.len(), "Unresolved": problems}));
+                let collection = match doc.collection_id {
+                    None => "None",
+                    Some(c) if lookup.exists(c)? => "Found",
+                    Some(_) => "Missing",
+                };
+                // Originals are only hidden from a user who can open the collection.
+                let hides = self.settings(store)?.hides_originals(doc.id);
+                franchises.push(json!({"Id": doc.id, "Name": doc.name, "Sources": doc.sources.len(), "Unresolved": problems, "HideOriginals": hides, "Collection": collection}));
             }
             Ok(franchises)
         };
@@ -369,7 +402,7 @@ fn pictured(library: &UserLibrary, collection: Option<Id>, members: &[Id]) -> Re
     library.describe(&collection.into_iter().chain(members.iter().copied()).collect::<Vec<_>>())
 }
 
-fn page_info(library: &UserLibrary, doc: &Franchise) -> Result<Response> {
+fn page_info(library: &UserLibrary, doc: &Franchise, settings: &Settings) -> Result<Response> {
     let members = visible_members(library, doc)?;
     if members.is_empty() {
         return Err(Error::not_found());
@@ -377,13 +410,14 @@ fn page_info(library: &UserLibrary, doc: &Franchise) -> Result<Response> {
     let collection = collection(library, doc)?;
     let items = pictured(library, collection, &members)?;
     let first = |has: fn(&Item) -> bool| items.iter().find(|i| has(i)).map(Item::id);
-    let own = items.iter().find(|i| Some(i.id()) == collection).and_then(|i| i.overview()).map(Into::into);
+    let of_collection = || items.iter().find(|i| Some(i.id()) == collection).and_then(|i| i.overview());
+    let own = settings.description(doc.id).or_else(of_collection).map(Into::into);
     Ok(Response::ok(&PageInfo { description: own, poster_item_id: first(Item::has_primary_image), backdrop_item_id: first(Item::has_backdrop), member_ids: members }))
 }
 
-fn library_entries(library: &UserLibrary, documents: &[Rc<Franchise>]) -> Result<Response> {
+fn library_entries(library: &UserLibrary, documents: &[Rc<Franchise>], settings: &Settings) -> Result<Response> {
     let mut entries = Vec::new();
-    for doc in documents {
+    for doc in documents.iter().filter(|d| settings.shows_card(d.id)) {
         let members = visible_members(library, doc)?;
         let mut library_ids = Vec::new();
         for member in &members {
@@ -393,12 +427,20 @@ fn library_entries(library: &UserLibrary, documents: &[Rc<Franchise>]) -> Result
                 }
             }
         }
+        // The card needs a library that holds something of it, wherever it is then placed. As in C#.
+        if !library_ids.is_empty() {
+            library_ids = library.placed(settings.display_libraries(doc.id))?.unwrap_or(library_ids);
+        }
         if library_ids.is_empty() {
             continue;
         }
         let collection = collection(library, doc)?;
         let image_item_id = pictured(library, collection, &members)?.iter().find(|i| i.has_primary_image()).map_or(members[0], Item::id);
-        entries.push(LibraryEntry { franchise_id: doc.id, name: &doc.name, collection_id: collection, library_ids, image_item_id, hide_originals: false, member_ids: [], members });
+        // Never hidden without something to open instead.
+        let hide_originals = settings.hides_originals(doc.id) && collection.is_some();
+        let member_ids = if hide_originals { members.clone() } else { vec![] };
+        let sort_name = settings.sort_name(doc.id);
+        entries.push(LibraryEntry { franchise_id: doc.id, name: &doc.name, collection_id: collection, library_ids, image_item_id, hide_originals, member_ids, sort_name, members });
     }
     Ok(Response::ok(&json!({"Revision": library.revision()?, "Franchises": entries})))
 }

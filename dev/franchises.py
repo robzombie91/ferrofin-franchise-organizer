@@ -45,7 +45,7 @@ class Builder:
 
 
 def library(key):
-    fields = {"recursive": "true", "fields": "Path,ProviderIds"}
+    fields = {"recursive": "true", "collapseBoxSetItems": "false", "fields": "Path,ProviderIds"}
     rows = api.call("GET", "/Items", key, query=fields | {"includeItemTypes": "Series,Movie"})[1]["Items"]
     items = {i["Name"]: i for i in rows}
     for name in ("Saga Main", "Saga Next"):
@@ -54,12 +54,20 @@ def library(key):
     return items
 
 
+def collection(key, members):
+    """The collection "Saga", created if it is not there."""
+    found = api.call("GET", "/Items", key, query={"recursive": "true", "includeItemTypes": "BoxSet"})[1]["Items"]
+    box = next((i["Id"] for i in found if i["Name"] == "Saga"), None) or api.call("POST", "/Collections", key, query={"name": "Saga", "ids": members})[1]["Id"]
+    return str(uuid.UUID(box))
+
+
 def documents(key):
     items = library(key)
     b = Builder(items, "Saga")
     group = b.node("group", name="Interlude", kind="Arc", children=[b.item("Saga Film 3"), b.item("Saga Main S00E03", "Special")])
     for child in group["children"]:
         del child["type"]
+    members = ",".join(items[n]["Id"] for n in ("Saga Main", "Saga Next", "Saga Film 1", "Saga Film 2", "Saga Film 3", "Saga Film 4"))
     saga = b.document([
         b.season("Saga Main", 1),
         b.item("Saga Film 1", anchor=("Saga Main", 1, 4, "After")),
@@ -72,7 +80,7 @@ def documents(key):
         group,
         b.season("Saga Main", 3, first=6),
         b.item("Saga Film 4", anchor=("Saga Main", 3, 8, "After")),
-    ])
+    ], collection(key, members))
     r = Builder(items, "Ring")
     ring = r.document([r.series("Ring A"), r.series("Ring B"), r.series("Ring C"), r.item("Filler Film 005")])
     return [saga, ring]
@@ -86,3 +94,7 @@ if __name__ == "__main__":
         with open(os.path.join(out, doc["id"].replace("-", "") + ".json"), "w", encoding="utf-8") as f:
             json.dump(doc, f, indent=1)
         print(api.plugin("POST", "/Import", state["apiKey"], body=doc))
+    settings = {"hideOriginals": [uid("Saga")], "notInLibrary": []}
+    with open(os.path.join(api.RUN_DIR, "settings.json"), "w", encoding="utf-8") as f:
+        json.dump(settings, f)
+    print(api.plugin("POST", "/Settings", state["apiKey"], body=settings))

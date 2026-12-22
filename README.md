@@ -34,6 +34,7 @@ Set these for your system. `JELLYFIN` is the folder that holds `data/jellyfin.db
 | Installation | `JELLYFIN` | `JELLYFIN_CONFIG` |
 |---|---|---|
 | Docker, `jellyfin/jellyfin` | the folder mounted at `/config` | its `config` folder |
+| Docker, `linuxserver/jellyfin` | the `data` folder in the one mounted at `/config` | the folder mounted at `/config` |
 | Debian package | `/var/lib/jellyfin` | `/etc/jellyfin` |
 
 ```bash
@@ -55,7 +56,7 @@ for d in collections playlists; do [ ! -d "$JELLYFIN/data/$d" ] || sudo cp -a "$
 ```
 
 ```bash
-sudo cp -a "$JELLYFIN/plugins/configurations/FranchiseOrganizer/franchises" "$COPY/franchises"
+sudo cp -a "$JELLYFIN/plugins/configurations/FranchiseOrganizer" "$COPY/franchise-organizer"
 ```
 
 Start Jellyfin again:
@@ -69,7 +70,7 @@ docker start jellyfin
 ### 3. Add the plugin and start Ferrofin
 
 ```bash
-sudo cp dist/franchise-organizer.wasm "$COPY/plugins/" && sudo chown -R 1000:1000 "$COPY" && sudo chmod -R a+rX "$COPY/franchises"
+sudo cp dist/franchise-organizer.wasm "$COPY/plugins/" && sudo chown -R 1000:1000 "$COPY" && sudo chmod -R a+rX "$COPY/franchise-organizer"
 ```
 
 Mount your media **read only, at the same path Jellyfin sees it** (the path under Dashboard, Libraries). Repeat the media
@@ -84,7 +85,9 @@ docker run -d --name ferrofin-test \
   ghcr.io/mangoleaf/ferrofin:v1.6.0
 ```
 
-The variable lets this one plugin call the server it runs in. Do not set `HTTP_PROXY` for this container.
+The variable lets this one plugin call the server it runs in. For a Ferrofin you already have, the line
+`wasm_private_http_allow = "d89ae449-6231-413b-b41c-3b68a8d851ca"` in `config.toml` does the same, without making the container
+again. That file and `plugins/` are in the folder `FERROFIN_DATA_DIR` names (`/data` unless changed). Restart after either change. Do not set `HTTP_PROXY` for this container.
 To open it from another computer, use `-p 8097:8096`, on a trusted network only.
 
 ```bash
@@ -101,14 +104,18 @@ Expect a line about the adopted database and one with `loaded wasm plugin`.
 3. Import. The script asks for the key and does not show it:
 
 ```bash
-./import.sh http://localhost:8097 "$COPY/franchises"
+./import.sh http://localhost:8097 "$COPY/franchise-organizer"
 ```
 
 It prints one line per franchise, then a health report. `"Status":"Ok"` is good. `Unresolved` lists sources that lead to no
 item, as `NotFound` or as more than one candidate; those are left out of the franchise.
 
+The settings come from `settings.json` in the same folder: hidden originals, card placement, sort names and descriptions. Originals
+are hidden only where `HideOriginals` is true and `Collection` is `Found` in the report, and only for users who can open that
+collection. Import again after changing anything in Jellyfin.
+
 If your Jellyfin had a base URL, the server also has it inside the container. Then use
-`SERVER_URL=http://127.0.0.1:8096/yourbase ./import.sh http://localhost:8097/yourbase "$COPY/franchises"`.
+`SERVER_URL=http://127.0.0.1:8096/yourbase ./import.sh http://localhost:8097/yourbase "$COPY/franchise-organizer"`.
 
 ### 5. Look at it
 
@@ -120,8 +127,7 @@ franchise page. Compare with your Jellyfin:
 - as a **restricted user**: nothing they cannot open in Jellyfin may appear, in the page, in its search, or in the cards;
 - the time to open your largest franchise, once just after a restart and once more.
 
-Not there, by design: editing, Release Order and the season views, saved page settings, uploaded artwork, custom sort names,
-descriptions, and hiding of the originals in listings.
+Not there, by design: editing, Release Order and the season views, saved page settings, and uploaded artwork.
 
 ### If something is wrong
 
@@ -131,6 +137,7 @@ descriptions, and hiding of the originals in listings.
 | Health says the server refused the key | Run `import.sh` again with a valid key. |
 | Health says it could not be reached | Another port or a base URL: see `SERVER_URL` above. |
 | `This is not a franchise file` on import | The file has something this port does not know. Please keep the message. |
+| Originals are not hidden | See `HideOriginals` and `Collection` in the health report. Hard reload the page. |
 | No franchise cards | Hard reload the page. Look for `[FranchiseOrganizer]` in the browser's console. |
 
 `import.sh` can be run again at any time. It replaces what it imported before and ends with the health report.
@@ -159,7 +166,7 @@ short MP4 file as a sample, `browser.js` needs Playwright):
 |---|---|
 | `gen_media.py`, `server.sh`, `setup_server.py` | make the media, run Ferrofin on 127.0.0.1:18096, create libraries, users and a key |
 | `install.py`, `franchises.py` | configure the plugin and import two franchises |
-| `test_live.py`, `test_failures.py`, `browser.js` | test order, access, watched state and refresh; failures; the web client |
+| `test_live.py`, `test_failures.py`, `hiding.js`, `browser.js` | test order, access, watched state and refresh; failures; the web client |
 | `bench.py` | time it |
 | `golden/GoldenExport.cs` | record answers of the C# plugin |
 

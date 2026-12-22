@@ -28,3 +28,6 @@ Made while building the proof of concept. `D-0xx` in code comments refers to the
 13. **Library failures answer 502** with a general sentence. Details go to the server's log and to `Health`, both for administrators.
 14. **No settings page.** `import.sh` writes the two settings through Ferrofin's configuration API.
 15. **`LibraryEntries` finds a library by path**, from the libraries' folders, because no cheap request says which library an item is in.
+16. **Presentation settings are imported from `settings.json`**, unchanged, through `POST Settings`. Used: hidden originals, card placement,
+    sort names, descriptions. As in C#, originals are hidden only from a user who can open the franchise's collection, so nothing is
+    ever hidden without a replacement. Unknown fields are ignored: the file holds much that is not ported.

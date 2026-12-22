@@ -10,6 +10,7 @@
 //! [`UserLibrary::describe`], the only call that asks for items by id, drops every id that is not proven.
 
 pub mod api;
+pub mod settings;
 
 use franchise_core::browse::{Item, Label, Library, TimelineCache};
 use franchise_core::model::{Franchise, MediaKind, MediaRef};
@@ -36,7 +37,8 @@ const MAX_AGE: Duration = Duration::from_secs(10 * 60);
 const MAX_CACHED_EPISODES: usize = 200_000;
 const IDS_PER_REQUEST: usize = 500;
 const EPISODES_PER_REQUEST: usize = 5000;
-const NO_EXTRAS: &str = "enableUserData=false&enableImages=false";
+/// Without the last one, a request with no user gets a collection in place of the series and films in it.
+const NO_EXTRAS: &str = "enableUserData=false&enableImages=false&collapseBoxSetItems=false";
 /// The fields the C# plugin asks for with every item it shows.
 const FIELDS: &str = "fields=Overview,PrimaryImageAspectRatio,ProviderIds";
 
@@ -320,6 +322,11 @@ impl<'a> Lookup<'a> {
         resolve(self, reference)
     }
 
+    /// Whether the server has an item at all, whoever may see it.
+    pub fn exists(&self, id: Id) -> Result<bool> {
+        Ok(rows::<IdRow>(self.fetch, &format!("/Items?ids={id}&{NO_EXTRAS}"))?.iter().any(|r| r.id == id))
+    }
+
     /// Looks up the episodes a franchise names on its own, in one request instead of one each.
     pub fn prefetch(&self, doc: &Franchise) -> Result<()> {
         let episodes = doc.sources.iter().map(|s| &s.reference).filter(|r| r.kind == MediaKind::Episode && !r.last_item_id.is_empty());
@@ -422,17 +429,45 @@ impl<'a> UserLibrary<'a> {
         Ok(seen)
     }
 
-    /// The libraries that hold an item (by path) and that the user may open.
-    pub fn libraries_of(&self, item: Id) -> Result<Vec<Id>> {
+    fn folders(&self) -> Result<&[Folder]> {
         if self.lookup.catalog.folders.get().is_none() {
             let folders = get::<Vec<Folder>>(self.lookup.fetch, "/Library/VirtualFolders")?.unwrap_or_default();
             let _ = self.lookup.catalog.folders.set(folders);
         }
-        let Some(path) = self.lookup.identity(item)?.and_then(|i| i.item.path.clone()) else { return Ok(vec![]) };
+        Ok(self.lookup.catalog.folders.get().map_or(&[], Vec::as_slice))
+    }
+
+    fn can_open(&self, library: &Id) -> bool {
         let policy = &self.state.policy;
+        policy.enable_all_folders || policy.enabled_folders.contains(library)
+    }
+
+    /// The libraries that hold an item (by path) and that the user may open.
+    pub fn libraries_of(&self, item: Id) -> Result<Vec<Id>> {
+        let folders = self.folders()?;
+        let Some(path) = self.lookup.identity(item)?.and_then(|i| i.item.path.clone()) else { return Ok(vec![]) };
         let holds = |l: &String| path.strip_prefix(l.trim_end_matches(['/', '\\'])).is_some_and(|rest| rest.starts_with(['/', '\\']));
-        let folders = self.lookup.catalog.folders.get().into_iter().flatten().filter(|f| f.locations.iter().any(holds));
-        Ok(folders.filter_map(|f| f.item_id).filter(|f| policy.enable_all_folders || policy.enabled_folders.contains(f)).collect())
+        let holding = folders.iter().filter(|f| f.locations.iter().any(holds));
+        Ok(holding.filter_map(|f| f.item_id).filter(|f| self.can_open(f)).collect())
+    }
+
+    /// Where an administrator placed a franchise's card, as far as the user may open it: by id, else (the library was renamed)
+    /// by the same media paths. `None` if none of the chosen libraries exists any more.
+    pub fn placed(&self, chosen: &[settings::DisplayLibrary]) -> Result<Option<Vec<Id>>> {
+        let folders = self.folders()?;
+        let sorted = |l: &[String]| {
+            let mut l = l.to_vec();
+            l.sort();
+            l
+        };
+        let mut found = Vec::new();
+        for c in chosen {
+            let paths = c.locations.as_deref().unwrap_or_default();
+            let same = |f: &&Folder| !paths.is_empty() && sorted(&f.locations) == sorted(paths);
+            let now = folders.iter().find(|f| f.item_id == Some(c.id)).or_else(|| folders.iter().find(same));
+            found.extend(now.and_then(|f| f.item_id).filter(|i| !found.contains(i)));
+        }
+        Ok((!found.is_empty()).then(|| found.into_iter().filter(|f| self.can_open(f)).collect()))
     }
 
     // The seasons and episodes of a series the user may see; both requests apply the user's access.
@@ -508,7 +543,7 @@ impl Library for UserLibrary<'_> {
         let proven: Vec<Id> = ids.iter().filter(|i| self.state.proven.borrow().contains(i)).copied().collect();
         let mut found: HashMap<Id, Item> = HashMap::new();
         for some in proven.chunks(IDS_PER_REQUEST) {
-            let items = rows::<Value>(self.lookup.fetch, &format!("/Items?ids={}&userId={}&{FIELDS}", join(some), self.user))?;
+            let items = rows::<Value>(self.lookup.fetch, &format!("/Items?ids={}&userId={}&collapseBoxSetItems=false&{FIELDS}", join(some), self.user))?;
             found.extend(items.into_iter().filter_map(object).map(|i| (i.id(), i)));
         }
         Ok(proven.iter().filter_map(|i| found.remove(i)).collect())

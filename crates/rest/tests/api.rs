@@ -224,3 +224,72 @@ fn health_names_lost_items_and_a_refused_key_and_users_get_no_details() {
     assert_eq!(status, 502);
     assert!(!answer.to_string().contains("key"));
 }
+
+/// Saga with a collection both users can open, unless `access` says otherwise, and the given settings.
+fn with_settings(settings: Value) -> Host {
+    let host = Host::empty();
+    host.server.items.borrow_mut().push(json!({"Id": BOX, "Type": "BoxSet", "Name": "Saga", "Path": "/boxes/Saga", "Overview": "Of the collection", "library": BOXES}));
+    host.server.access.borrow_mut().values_mut().for_each(|a| a.push(BOXES));
+    let mut doc = document();
+    doc["collectionId"] = json!(BOX);
+    assert_eq!(host.ask("POST", "/Import", Who::Key, &doc.to_string()).0, 200);
+    assert_eq!(host.ask("POST", "/Settings", Who::Key, &settings.to_string()).0, 200);
+    host
+}
+
+#[test]
+fn originals_are_hidden_when_set_and_only_what_the_user_sees_is_named() {
+    let host = with_settings(json!({"hideOriginals": ["00000000-0000-0000-0000-000000000009"], "sortNames": {"00000000-0000-0000-0000-000000000009": "Aaa"}, "somethingNew": {"a": 1}}));
+    let entry = |user| host.get("/LibraryEntries", user).1["Franchises"][0].clone();
+    assert_eq!((&entry(ADMIN)["HideOriginals"], &entry(ADMIN)["MemberIds"], &entry(ADMIN)["SortName"]), (&json!(true), &json!([MAIN, NEXT, FILM]), &json!("Aaa")));
+    assert_eq!((&entry(RESTRICTED)["HideOriginals"], &entry(RESTRICTED)["MemberIds"]), (&json!(true), &json!([MAIN])));
+    let health = host.ask("GET", "/Health", Who::Key, "").1;
+    assert_eq!((&health["Franchises"][0]["HideOriginals"], &health["Franchises"][0]["Collection"]), (&json!(true), &json!("Found")));
+    // Without the collection there is nothing to open instead, so nothing is hidden.
+    host.server.access.borrow_mut().insert(RESTRICTED, vec![SHOWS]);
+    assert_eq!((&entry(RESTRICTED)["HideOriginals"], &entry(RESTRICTED)["MemberIds"]), (&json!(false), &json!([])));
+}
+
+#[test]
+fn originals_stay_unless_set_and_a_broken_settings_file_is_refused() {
+    let host = with_settings(json!({"hideOriginals": null}));
+    let entry = host.get("/LibraryEntries", ADMIN).1["Franchises"][0].clone();
+    assert_eq!((&entry["HideOriginals"], &entry["MemberIds"], &entry["CollectionId"]), (&json!(false), &json!([]), &json!(BOX)));
+    for body in ["", "[1", r#"{"hideOriginals": 5}"#] {
+        assert_eq!(host.ask("POST", "/Settings", Who::Key, body).0, 400);
+    }
+    assert_eq!(host.ask("POST", "/Settings", Who::User(RESTRICTED), "{}").0, 403);
+    assert_eq!(host.ask("POST", "/Settings", Who::Nobody, "{}").0, 401);
+}
+
+#[test]
+fn cards_go_where_the_administrator_put_them() {
+    let id = "00000000-0000-0000-0000-000000000009";
+    let libraries = |settings: Value, user| host_libraries(&with_settings(settings), user);
+    fn host_libraries(host: &Host, user: Id) -> Value {
+        host.get("/LibraryEntries", user).1["Franchises"].as_array().unwrap().first().map_or(Value::Null, |f| f["LibraryIds"].clone())
+    }
+    assert_eq!(libraries(json!({"notInLibrary": [id]}), ADMIN), Value::Null);
+    let only_more = json!({"displayLibraries": {id: [{"id": MORE}]}});
+    assert_eq!(libraries(only_more.clone(), ADMIN), json!([MORE]));
+    assert_eq!(libraries(only_more, RESTRICTED), Value::Null); // cannot open it: no card, and nothing hidden
+    assert_eq!(libraries(json!({"displayLibraries": {id: [{"id": Id(5), "name": "Old", "locations": ["/shows"]}]}}), ADMIN), json!([SHOWS])); // renamed
+    assert_eq!(libraries(json!({"displayLibraries": {id: [{"id": Id(5), "locations": ["/gone"]}]}}), ADMIN), json!([SHOWS, MORE])); // deleted
+}
+
+#[test]
+fn an_own_description_comes_before_the_collections() {
+    let page = |settings| with_settings(settings).get(&format!("/PageInfo/{}", Id(9)), ADMIN).1["Description"].clone();
+    assert_eq!(page(json!({})), "Of the collection");
+    assert_eq!(page(json!({"descriptions": {"00000000-0000-0000-0000-000000000009": "Own"}})), "Own");
+}
+
+#[test]
+fn a_film_in_a_collection_is_still_found_when_its_id_is_lost() {
+    let host = with_settings(json!({}));
+    let mut doc = document();
+    doc["collectionId"] = json!(BOX);
+    doc["sources"][2]["ref"]["lastItemId"] = json!(Id(0xdead));
+    assert_eq!(host.ask("POST", "/Import", Who::Key, &doc.to_string()).0, 200);
+    assert_eq!(host.ask("GET", "/Health", Who::Key, "").1["Franchises"][0]["Unresolved"], json!([]));
+}

@@ -27,6 +27,7 @@ The conditions:
 | Not signed in / API key | 401 / 403 on every data route, before anything is read. |
 | Web client through `web-transforms` | Page, episode viewer, paging while scrolling, Play, and cards in library listings work. Six lines changed. Your 67 JavaScript tests for these files pass. |
 | Refresh on `LibraryChanged` | Works, about 30 s after the change (see below). |
+| Hidden originals | Work in all three libraries, for both users, and the collection opens as the franchise page. Added after the first trial on a real server. |
 | README.md steps | Run on a Jellyfin-format database that Ferrofin exported and adopted again, without Docker. All live tests passed on it. |
 
 ## Timings
@@ -61,6 +62,7 @@ the server itself was warm.
 | A plugin may call its own server | Refused by default. The message names the egress list, which is not the setting that helps. | `FERROFIN_WASM_PRIVATE_HTTP_ALLOW` with the plugin's id. |
 | Acting as the calling user | The token is withheld from plugins. | An administrator's API key and `userId`. |
 | **`userId` limits what that key returns** | **Not always.** `/Items?ids=` and `/Items?parentId=` returned items from libraries the user cannot open. The host's `query-items` with `ids` and `user-id` did too. Blocked tags were applied. | Only ids proven visible by other requests are asked for (DECISIONS.md, 5). |
+| All series and films in one list | A request with a key and no user returns a collection in place of its members. | `collapseBoxSetItems=false`. |
 | An event when a user's access changes | `UserUpdated` is not forwarded to plugins. | The policy is read on every request. |
 | `LibraryChanged` right after a change | Batched for `LibraryUpdateDuration`, 30 s by default. C# sees changes at once. | None. Lower that server setting if it matters. |
 | Search by provider id | `anyProviderIdEquals` is ignored. | The plugin indexes series and films itself. |
@@ -85,9 +87,9 @@ In order of value to this plugin. None blocks a port.
 
 ## Not tested
 
-- Your real library, and a Jellyfin 12.4 database that Jellyfin itself wrote.
+- A real library in detail. The plugin was installed in one real Ferrofin 1.6.0 container and showed its franchises; order, access and
+  speed were not checked there by these tests.
 - The Docker steps in README.md: no container could be run here. The paths and the user id come from Ferrofin's Dockerfile and documentation.
-- A franchise's collection page opening as the franchise page. The code is there, but the test data has no collection.
 - Parental ratings (blocked tags and libraries were tested), a server base URL, HTTPS, a server behind a proxy.
 - Clients other than the web client in Chromium; phones; TV mode; themes.
 - Memory of the plugin alone, days of running, a library scan during use, libraries much larger than 12,800 episodes.
@@ -100,7 +102,7 @@ This port has about 2,900 lines of Rust; the C# plugin has about 12,400. Sizes a
 | Part | Size | Risk |
 |---|---|---|
 | Release Order and season views | Small | Low. The logic is ported and matches C#; they are only hidden. Dates need checks against real data. |
-| Saved page settings, descriptions, sort names, display libraries, hiding originals | Small to medium | Low. State is 1 MiB per value, 8 MiB in total. |
+| Saved page settings | Small | Low. State is 1 MiB per value, 8 MiB in total. |
 | Editor: storage with revisions and backups, view editing, search, drafts, settings page | Large | Medium. Most of the C# code is here. No missing interface was found. |
 | Templates and community list | Medium | Low. Needs one declared public host. |
 | Collections | Medium | **High.** Plugins may only change collections they created. Existing ones would need the REST API and the key, which was not tried. |
