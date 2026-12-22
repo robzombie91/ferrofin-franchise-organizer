@@ -21,6 +21,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 franchise-core = { path = "../core" }
-serde = { version = "1", features = ["derive"] }
+franchise-rest = { path = "../rest" }
 serde_json = "1"
 wit-bindgen = "0.63"

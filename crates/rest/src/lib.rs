@@ -9,6 +9,8 @@
 //!
 //! [`UserLibrary::describe`], the only call that asks for items by id, drops every id that is not proven.
 
+pub mod api;
+
 use franchise_core::browse::{Item, Label, Library, TimelineCache};
 use franchise_core::model::{Franchise, MediaKind, MediaRef};
 use franchise_core::resolve::{resolve, Identities, MediaItem, Resolution, IDENTITY_PROVIDERS};

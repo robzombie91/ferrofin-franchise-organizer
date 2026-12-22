@@ -39,7 +39,7 @@ name = "franchise-organizer"
 version = "0.1.0"
 dependencies = [
  "franchise-core",
- "serde",
+ "franchise-rest",
  "serde_json",
  "wit-bindgen",
 ]

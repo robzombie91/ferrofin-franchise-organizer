@@ -1,0 +1,226 @@
+//! The routes: who may ask, for whom they answer, and the JSON the web client reads.
+mod common;
+use common::*;
+use franchise_core::Id;
+use franchise_rest::api::{Api, Request, Store};
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+#[derive(Default)]
+struct State(RefCell<HashMap<String, Vec<u8>>>);
+
+impl Store for State {
+    fn get(&self, key: &str) -> Option<Vec<u8>> {
+        self.0.borrow().get(key).cloned()
+    }
+    fn set(&self, key: &str, value: Option<Vec<u8>>) -> Result<(), String> {
+        match value {
+            Some(v) if v.len() > 1 << 20 => return Err("too large".into()),
+            Some(v) => self.0.borrow_mut().insert(key.into(), v),
+            None => self.0.borrow_mut().remove(key),
+        };
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Who {
+    Nobody,
+    Key,
+    User(Id),
+}
+
+struct Host {
+    api: Api,
+    server: Server,
+    state: State,
+}
+
+impl Host {
+    fn empty() -> Self {
+        Self { api: Api::new("t".into()), server: Server::new(), state: State::default() }
+    }
+
+    fn new() -> Self {
+        let host = Self::empty();
+        let (status, answer) = host.ask("POST", "/Import", Who::Key, &document().to_string());
+        assert_eq!((status, &answer["Name"]), (200, &json!("Saga")));
+        host
+    }
+
+    fn ask(&self, method: &str, url: &str, who: Who, body: &str) -> (u16, Value) {
+        let (path, query) = url.split_once('?').unwrap_or((url, ""));
+        let user = if let Who::User(id) = who { Some(id) } else { None };
+        let is_admin = matches!(who, Who::Key) || user == Some(ADMIN);
+        let r = Request { method, path, query, body: body.as_bytes(), user, is_admin, is_authenticated: !matches!(who, Who::Nobody) };
+        let answer = self.api.handle(&r, &self.server, &self.state);
+        (answer.status, if answer.body.is_empty() { Value::Null } else { serde_json::from_slice(&answer.body).unwrap() })
+    }
+
+    fn get(&self, url: &str, user: Id) -> (u16, Value) {
+        self.ask("GET", url, Who::User(user), "")
+    }
+}
+
+fn routes() -> Vec<String> {
+    let doc = format!("/Franchises/{}", Id(9));
+    let view = format!("{doc}/Views/{}", Id(10));
+    let items = format!("{view}/Sections/{}/Items", Id(11));
+    vec![
+        "/Franchises".into(), doc.clone(), format!("{doc}/Views"), format!("{view}/Timeline"), format!("{view}/Timeline/Outline"), format!("{view}/Timeline/Next"),
+        format!("{view}/Sections?presentation=flat"), items, format!("/PageInfo/{}", Id(9)), format!("/Preferences/{}", Id(9)), "/LibraryEntries".into(),
+    ]
+}
+
+#[test]
+fn every_route_wants_a_signed_in_user_and_reads_nothing_before() {
+    let host = Host::new();
+    host.server.requests();
+    for url in routes().into_iter().chain(["/Health".into(), "/nothing".into(), "/".into()]) {
+        assert_eq!(host.ask("GET", &url, Who::Nobody, "").0, 401, "{url}");
+    }
+    for url in routes() {
+        assert_eq!(host.ask("GET", &url, Who::Key, "").0, 403, "{url}");
+    }
+    for (method, url) in [("GET", "/Health".to_owned()), ("POST", "/Import".into()), ("DELETE", format!("/Import/{}", Id(9)))] {
+        assert_eq!(host.ask(method, &url, Who::Nobody, "").0, 401, "{url}");
+        assert_eq!(host.ask(method, &url, Who::User(RESTRICTED), "").0, 403, "{url}");
+    }
+    assert_eq!(host.ask("PUT", &format!("/Preferences/{}", Id(9)), Who::User(ADMIN), "{}").0, 405);
+    assert_eq!(host.server.requests(), Vec::<String>::new());
+    for url in routes() {
+        assert_eq!(host.get(&url, ADMIN).0, 200, "{url}");
+    }
+}
+
+#[test]
+fn nothing_hidden_from_the_user_appears_in_any_answer() {
+    let host = Host::new();
+    for url in routes() {
+        host.get(&url, ADMIN); // fills every shared cache
+    }
+    let hidden: Vec<String> = host.server.items.borrow().iter().filter(|i| i["library"] == MORE.to_string()).flat_map(|i| [i["Id"].as_str().unwrap().to_owned(), i["Name"].as_str().unwrap().to_owned()]).chain([MORE.to_string()]).collect();
+    assert_eq!(hidden.len(), 11);
+    let leaks = |user: Id| -> usize {
+        let count = |url: &String| {
+            let (status, answer) = host.get(url, user);
+            assert_eq!(status, 200, "{url}");
+            let text = answer.to_string();
+            hidden.iter().filter(|h| text.contains(&format!("\"{h}\""))).count()
+        };
+        routes().iter().map(count).sum()
+    };
+    assert_eq!(leaks(RESTRICTED), 0);
+    assert!(leaks(ADMIN) > 10); // the check itself sees them
+
+    // Asking for the hidden part by name says it is not there or empty.
+    for node in [Id(12), Id(14), Id(15)] {
+        let (status, answer) = host.get(&format!("/Franchises/{}/Views/{}/Sections/{node}/Items", Id(9), Id(10)), RESTRICTED);
+        assert!(status == 404 || answer["Items"] == json!([]), "{node}: {status} {answer}");
+    }
+}
+
+#[test]
+fn a_franchise_of_only_hidden_items_does_not_exist() {
+    let host = Host::new();
+    host.server.access.borrow_mut().insert(RESTRICTED, vec![Id(0xf3)]);
+    for url in routes() {
+        let (status, answer) = host.get(&url, RESTRICTED);
+        match url.as_str() {
+            "/Franchises" => assert_eq!((status, &answer["TotalRecordCount"]), (200, &json!(0))),
+            "/LibraryEntries" => assert_eq!((status, &answer["Franchises"]), (200, &json!([]))),
+            _ => assert_eq!(status, 404, "{url}"),
+        }
+    }
+    // The answer for one that is not there at all is the same.
+    let absent = host.get(&format!("/Franchises/{}", Id(77)), RESTRICTED);
+    assert_eq!(host.get(&format!("/Franchises/{}", Id(9)), RESTRICTED), absent);
+}
+
+#[test]
+fn answers_have_the_shape_of_the_csharp_api() {
+    let host = Host::new();
+    let ask = |url: &str| host.get(url, ADMIN).1;
+    let franchise = json!({"Id": Id(9), "Name": "Saga", "HiddenModes": ["flat", "grouped", "chronological"], "DefaultMode": "manual", "InlineViewer": "all"});
+    assert_eq!(ask("/Franchises?limit=200"), json!({"Items": [franchise], "TotalRecordCount": 1, "StartIndex": 0}));
+    let doc = format!("/Franchises/{}", Id(9));
+    assert_eq!(ask(&doc), franchise);
+    assert_eq!(ask(&format!("{doc}/Views")), json!([{"Id": Id(10), "Name": "Order", "Presentation": "Flat", "IsDefault": true}]));
+    assert_eq!(ask(&format!("/PageInfo/{}", Id(9))), json!({"MemberIds": [MAIN, NEXT, FILM]}));
+    assert_eq!(ask(&format!("/Preferences/{}", Id(9))), json!({"Stale": false, "Rev": 0}));
+    let entries = ask("/LibraryEntries");
+    assert_eq!(entries["Franchises"][0], json!({"FranchiseId": Id(9), "Name": "Saga", "LibraryIds": [SHOWS, MORE], "ImageItemId": MAIN, "HideOriginals": false, "MemberIds": [], "Members": [MAIN, NEXT, FILM]}));
+    let page = ask(&format!("{doc}/Views/{}/Timeline?startIndex=2&limit=1", Id(10)));
+    assert_eq!((&page["TotalRecordCount"], &page["StartIndex"], &page["Items"][0]["Item"]["Name"]), (&json!(9), &json!(2), &json!("Film")));
+}
+
+#[test]
+fn bad_requests_and_a_changed_library_are_told_apart() {
+    let host = Host::new();
+    let view = format!("/Franchises/{}/Views/{}", Id(9), Id(10));
+    for bad in ["startIndex=-1", "limit=0", "limit=201", "limit=x", "order=random"] {
+        let (status, answer) = host.get(&format!("{view}/Timeline?{bad}"), ADMIN);
+        assert_eq!((status, &answer["Status"]), (400, &json!(400)), "{bad}");
+    }
+    assert_eq!(host.get("/Franchises/not-an-id", ADMIN).0, 400);
+    let first = host.get(&format!("{view}/Timeline?limit=2"), ADMIN).1;
+    let revision = first["Revision"].as_str().unwrap();
+    let second = format!("{view}/Timeline?limit=2&startIndex=2&ifRevision={revision}");
+    assert_eq!(host.get(&second, ADMIN).0, 200);
+    host.api.cache.library_changed();
+    assert_eq!(host.get(&second, ADMIN).0, 412);
+}
+
+#[test]
+fn the_next_episode_follows_what_was_watched() {
+    let host = Host::new();
+    let next = format!("/Franchises/{}/Views/{}/Timeline/Next", Id(9), Id(10));
+    assert_eq!(host.get(&next, ADMIN).1["Item"]["Name"], "Main 1x1");
+    host.server.played.borrow_mut().extend([Id(MAIN.0 + 0x11), Id(MAIN.0 + 0x12)]);
+    assert_eq!(host.get(&next, ADMIN).1["Item"]["Name"], "Film");
+    let all: Vec<Id> = host.server.items.borrow().iter().map(|i| serde_json::from_value(i["Id"].clone()).unwrap()).collect();
+    host.server.played.borrow_mut().extend(all);
+    assert_eq!(host.get(&next, ADMIN), (204, Value::Null));
+}
+
+#[test]
+fn imports_are_checked_kept_replaced_and_removed() {
+    let host = Host::empty();
+    assert_eq!(host.get("/Franchises", ADMIN).1["TotalRecordCount"], 0);
+    let mut broken = document();
+    broken["views"][0]["nodes"][0]["sourceId"] = json!(Id(99));
+    let mut newer = document();
+    newer["schemaVersion"] = json!(5);
+    for body in ["", "{}", "[]", &broken.to_string(), &newer.to_string()] {
+        assert_eq!(host.ask("POST", "/Import", Who::User(ADMIN), body).0, 400, "{body}");
+    }
+    assert!(host.state.0.borrow().is_empty());
+    let mut doc = document();
+    assert_eq!(host.ask("POST", "/Import", Who::User(ADMIN), &doc.to_string()).0, 200);
+    doc["name"] = json!("Renamed");
+    assert_eq!(host.ask("POST", "/Import", Who::User(ADMIN), &doc.to_string()).0, 200);
+    // A new instance of the plugin, after a restart, reads what was stored.
+    let host = Host { api: Api::new("u".into()), ..host };
+    let list = host.get("/Franchises", ADMIN).1;
+    assert_eq!((&list["TotalRecordCount"], &list["Items"][0]["Name"]), (&json!(1), &json!("Renamed")));
+    let import = format!("/Import/{}", Id(9));
+    assert_eq!(host.ask("DELETE", &import, Who::Key, "").0, 204);
+    assert_eq!(host.ask("DELETE", &import, Who::Key, "").0, 404);
+    assert_eq!(host.get("/Franchises", ADMIN).1["TotalRecordCount"], 0);
+}
+
+#[test]
+fn health_names_lost_items_and_a_refused_key_and_users_get_no_details() {
+    let host = Host::new();
+    host.server.items.borrow_mut().retain(|i| i["Id"] != FILM.to_string());
+    let health = host.ask("GET", "/Health", Who::Key, "").1;
+    assert_eq!((&health["Status"], health["Franchises"][0]["Unresolved"].as_array().unwrap().len()), (&json!("Ok"), 1));
+    host.api.cache.library_changed();
+    host.server.status.set(401);
+    let health = host.ask("GET", "/Health", Who::Key, "").1;
+    assert_eq!((&health["Status"], &health["Detail"]), (&json!("Failed"), &json!("The server refused the plugin's API key.")));
+    let (status, answer) = host.get("/Franchises", RESTRICTED);
+    assert_eq!(status, 502);
+    assert!(!answer.to_string().contains("key"));
+}
