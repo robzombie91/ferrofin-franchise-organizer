@@ -483,7 +483,6 @@ impl<'a, L: Library> Browser<'a, L> {
                 return Ok(Page { total_record_count: all.len(), items: all.into_iter().skip(start).take(limit).collect(), start_index: start, revision: None });
             }
             NodeRef::Series(_) | NodeRef::Season(_) => {
-                let series = visible(node.source().unwrap_or_default())?;
                 let (key, ranged) = match node {
                     NodeRef::Season(s) => (s.season_number, s.is_ranged()),
                     _ => (season.unwrap_or_default(), false),
@@ -495,6 +494,7 @@ impl<'a, L: Library> Browser<'a, L> {
                 if ranged || anchored || trimmed {
                     self.entries(view, Order::Manual)?.iter().filter(|e| e.section_node_id == node_id && e.season_key == Some(key)).map(|e| e.item_id).collect()
                 } else {
+                    let series = visible(node.source().unwrap_or_default())?;
                     let (season_id, _) = season_keys(loaded.seasons(series)).into_iter().find(|(_, k)| *k == key).ok_or_else(Error::not_found)?;
                     let in_season = |e: &&EpisodeKey| if key >= 0 { e.season == Some(key) } else { e.season_id == season_id };
                     loaded.episodes(series).iter().filter(in_season).map(|e| e.id).collect()
