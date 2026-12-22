@@ -252,5 +252,7 @@ fn administration_is_that_of_the_csharp_plugin() {
         }
     }
     println!("{compared} answers, {failures} refused operations, {problems} problems, {refused_templates} refused templates");
-    assert!(failures > 100 && problems > 100 && refused_templates > 50);
+    // The cases have to hold something to compare.
+    let least = 2 * cases().len();
+    assert!(failures > least && problems > least && refused_templates > least);
 }
