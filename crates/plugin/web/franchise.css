@@ -3,6 +3,9 @@
 /* The overlay is Jellyfin's emby-itemscontainer (item menu on cards, browser.js mount), whose upgrade adds .itemsContainer; Jellyfin's `.itemsContainer{display:flex;
    margin:0 auto}` laid the hero beside a narrow body in 0.7.2.2. The page stays a vertical block flow. */
 .foApp.itemsContainer { display: block; margin: 0; }
+/* It covers Jellyfin's page whatever a skin or script says about items containers: with only `.itemsContainer{position:relative}` it lay below the collection page. */
+#foApp.foApp.itemsContainer, #foApp.foApp { display: block !important; position: fixed !important; inset: max(var(--fo-top, 0px), env(safe-area-inset-top, 0px)) 0 0 0 !important; width: auto !important; height: auto !important;
+   min-height: 0 !important; max-height: none !important; margin: 0 !important; transform: none !important; float: none !important; overflow-y: auto !important; z-index: 1000 !important; }
 .foBar { display: flex; flex-wrap: wrap; gap: .75em 1.5em; align-items: center; justify-content: space-between; padding: 1em 3% .5em; position: sticky; top: 0; background: var(--fo-bg, #101010); z-index: 2; border-bottom: 1px solid rgba(128,128,128,.25); }
 .foTitle { display: flex; align-items: center; gap: .5em; min-width: 0; }
 .foTitle h1 { margin: 0; font-size: 1.6em; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

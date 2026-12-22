@@ -18,6 +18,8 @@ Jellyfin and its data until you are sure.
 If you copied `franchise-organizer.wasm` into the plugins folder before, delete that file and restart first: Ferrofin refuses the install
 while it is loaded ("belongs to a compiled-in extension"). Leave the `.state.json` file, which holds your franchises.
 
+Keep **File Transformation** enabled: it is built into Ferrofin and lets plugins add to the web client. JS Injector is not needed.
+
 Ferrofin installs later versions from an added repository by itself, active after the next restart. Remove the repository to prevent that.
 
 ## Update from an earlier build by hand
@@ -184,7 +186,7 @@ short MP4 file as a sample, `browser.js` needs Playwright):
 |---|---|
 | `gen_media.py`, `server.sh`, `setup_server.py` | make the media, run Ferrofin on 127.0.0.1:18096, create libraries, users and a key |
 | `install.py`, `franchises.py` | configure the plugin and import two franchises |
-| `test_live.py`, `test_failures.py`, `test_collections.py`, `browser.js`, `hiding.js`, `modes.js`, `admin.js` | test order, access, watched state and refresh; failures; the web client |
+| `test_live.py`, `test_failures.py`, `test_collections.py`, `browser.js`, `hiding.js`, `modes.js`, `skins.js`, `admin.js` | test order, access, watched state and refresh; failures; the web client |
 | `bench.py` | time it |
 | `golden/*.cs` | record answers of the C# plugin |
 
