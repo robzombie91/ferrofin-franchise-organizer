@@ -1,0 +1,19 @@
+# Rust build output
+/target
+
+# Built plugin artifacts — rebuild them from source, don't commit binaries.
+/dist
+*.wasm
+
+# Editor / OS noise
+*.swp
+.DS_Store
+
+# generated repository manifest (published to gh-pages by CI)
+/site
+
+# local test server, keys and tokens
+/run
+*.env
+state.json
+__pycache__/
