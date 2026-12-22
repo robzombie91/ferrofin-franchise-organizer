@@ -5,10 +5,19 @@ A port of [Jellyfin Franchise Organizer](https://github.com/robzombie91/jellyfin
 viewing order. It has the whole plugin: all viewing modes, the editor, date diagnostics, templates, collections, artwork, settings and
 backup. [FINDINGS.md](FINDINGS.md) says what was tested and what is different, [DECISIONS.md](DECISIONS.md) why.
 
-It is not a release. It was tested with Ferrofin 1.6.0 and synthetic media. **It creates and changes collections**, only its own. Keep your
+This is a test release. It was tested with Ferrofin 1.6.0 and synthetic media. **It creates and changes collections**, only its own. Keep your
 Jellyfin and its data until you are sure.
 
-## Update from an earlier build
+## Install from the plugin page
+
+1. In Ferrofin, open Dashboard, Plugins, Repositories and add
+   `https://raw.githubusercontent.com/robzombie91/ferrofin-franchise-organizer/manifest/manifest.json`
+2. Install **Franchise Organizer** from the catalog and restart Ferrofin.
+3. The plugin has to be allowed to call the server: see step 3 below. Then press **Connect** on its page.
+
+Ferrofin installs later versions from an added repository by itself, active after the next restart. Remove the repository to prevent that.
+
+## Update from an earlier build by hand
 
 Replace `franchise-organizer.wasm` in the plugins folder, restart Ferrofin, and reload the web client with Ctrl+Shift+R. Franchises,
 settings and the API key stay. Then open **Dashboard, Franchise Organizer**. For posters and backdrops you had uploaded in Jellyfin, run
