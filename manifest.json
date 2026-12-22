@@ -1,0 +1,23 @@
+[
+  {
+    "name": "Franchise Organizer",
+    "description": "Franchises that mix series, films and specials, each in its own viewing order. A port of the Jellyfin plugin.",
+    "overview": "Franchises that mix series, films and specials, each in its own viewing order. A port of the Jellyfin plugin.",
+    "owner": "robzombie91",
+    "category": "General",
+    "guid": "d89ae449-6231-413b-b41c-3b68a8d851ca",
+    "versions": [
+      {
+        "version": "0.2.0",
+        "changelog": "See https://github.com/robzombie91/ferrofin-franchise-organizer/blob/manifest/README.md",
+        "targetAbi": "ferrofin:plugin@0.5.0",
+        "sourceUrl": "https://raw.githubusercontent.com/robzombie91/ferrofin-franchise-organizer/manifest/0.2.0/franchise-organizer.wasm",
+        "checksum": "2945e2f8dbaf4dffdb8732d94eeb6290",
+        "sha256": "7fe859a1602b140487eefac90772f0fbc6e442f302af47401cc9355ce7850448",
+        "timestamp": "2026-12-22T13:49:30Z",
+        "repositoryName": "Franchise Organizer",
+        "repositoryUrl": "https://github.com/robzombie91/ferrofin-franchise-organizer"
+      }
+    ]
+  }
+]
