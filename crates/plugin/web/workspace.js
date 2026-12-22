@@ -12,7 +12,7 @@ const TABS = [['overview', 'General'], ['members', 'Content'], ['orders', 'Viewi
 const STATUS = { ok: 'In sync', warn: 'Needs attention', bad: 'Source missing' };
 const KEY = 'foWorkspace';
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 20 * 1024 * 1024; // of the original: what is sent is made smaller
 const RATIO = { poster: 2 / 3, backdrop: 16 / 9 };
 const megabytes = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 export const SORTS = [['name', 'A–Z'], ['size', 'Most sources'], ['attention', 'Needs attention first']];

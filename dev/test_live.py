@@ -83,7 +83,7 @@ for path, query in routes:
         status, body = api.plugin("GET", path, token, query=query, raw=True)
         assert status == 200, (path, status, body)
         found[name] += sum(w.encode() in body for w in words)
-    check(f"anonymous 401, API key 403: {path.replace(SAGA, '…')[:60]}", (get(path, None, **query)[0], get(path, key, **query)[0]) == (401, 403))
+    check(f"anonymous 401, API key 403: {path.replace(SAGA, '…')[:60]}", (get(path, None, **query)[0], get(path, key, **query)[0]) == (401, 400 if "Preferences" in path else 403))
 check(f"{len(words)} hidden ids and names are in no answer to the restricted user", found["restricted"] == 0 and found["admin"] > 50, found)
 for s in sections:
     query = {"season": s["SeasonNumber"]} if "SeasonNumber" in s else {}

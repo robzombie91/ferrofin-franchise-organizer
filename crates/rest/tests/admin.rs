@@ -359,3 +359,29 @@ fn all_of_it_is_for_administrators() {
     }
     assert!(host.server.requests().is_empty());
 }
+
+#[test]
+fn artwork_the_jellyfin_plugin_put_on_a_collection_is_taken_over_and_foreign_artwork_left_alone() {
+    let host = Host::new();
+    let c = host.collection();
+    let set = |id: Id, key: &str, value: Value| host.server.items.borrow_mut().iter_mut().find(|i| i["Id"] == id.to_string()).unwrap()[key] = value;
+    let tag = || host.server.item(c)["ImageTags"]["Primary"].clone();
+    let sync = || host.edit("POST", "/Sync", Value::Null);
+    set(c, "ImageTags", json!({"Primary": "old"}));
+    set(c, "images", json!([{"ImageType": "Primary", "Path": "/data/collections/x/fo-poster-0123.jpg"}]));
+    set(MAIN, "ImageTags", json!({"Primary": "m1"}));
+    sync();
+    assert_eq!(tag(), "old", "nothing is replaced only because this plugin is new");
+    set(MAIN, "ImageTags", json!({"Primary": "m2"}));
+    sync();
+    let ours = tag();
+    assert_ne!(ours, "old", "but it follows the member from then on");
+    sync();
+    assert_eq!(tag(), ours);
+
+    set(c, "ImageTags", json!({"Primary": "mine"}));
+    set(c, "images", json!([{"ImageType": "Primary", "Path": "/data/collections/x/folder.jpg"}]));
+    set(MAIN, "ImageTags", json!({"Primary": "m3"}));
+    sync();
+    assert_eq!(tag(), "mine");
+}

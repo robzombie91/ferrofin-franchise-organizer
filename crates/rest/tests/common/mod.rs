@@ -75,7 +75,7 @@ impl Server {
             ["Users"] => Some(json!([{"Id": RESTRICTED, "Policy": {"IsAdministrator": false}}, {"Id": ADMIN, "Policy": {"IsAdministrator": true}}])),
             ["Plugins"] => Some(json!([])),
             ["Items"] if q.contains_key("parentId") => list(self.members(q["parentId"].parse().unwrap()).iter().map(|m| json!({"Id": m})).collect()),
-            ["Items", _, "Images"] => Some(json!([])),
+            ["Items", id, "Images"] => Some(items.iter().find(|i| i["Id"] == id)?["images"].clone()).map(|i| if i.is_null() { json!([]) } else { i }),
             ["Items", _, "Images", _] => Some(json!("picture")),
             ["Users", id] => {
                 let folders = access.get(&id.parse().ok()?)?;

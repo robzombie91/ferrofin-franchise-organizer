@@ -1,11 +1,18 @@
-# Franchise Organizer for Ferrofin: proof of concept
+# Franchise Organizer for Ferrofin
 
-A port of the Viewing Order part of [Jellyfin Franchise Organizer](https://github.com/robzombie91/jellyfin-franchise-organizer)
-(C#) to a [Ferrofin](https://github.com/mangoleaf/ferrofin) WASM plugin (Rust). It answers one question: is a full port
-viable? See [FINDINGS.md](FINDINGS.md) for the answer and [DECISIONS.md](DECISIONS.md) for the choices made.
+A port of [Jellyfin Franchise Organizer](https://github.com/robzombie91/jellyfin-franchise-organizer) (C#) to a
+[Ferrofin](https://github.com/mangoleaf/ferrofin) WASM plugin (Rust): franchises that mix series, films and specials, each in its own
+viewing order. It has the whole plugin: all viewing modes, the editor, date diagnostics, templates, collections, artwork, settings and
+backup. [FINDINGS.md](FINDINGS.md) says what was tested and what is different, [DECISIONS.md](DECISIONS.md) why.
 
-It is read only: it shows franchises made with the Jellyfin plugin, in Viewing Order, with each user's own watched state.
-It has no editor. It is not a release, and it was tested only with Ferrofin 1.6.0 and synthetic media.
+It is not a release. It was tested with Ferrofin 1.6.0 and synthetic media. **It creates and changes collections**, only its own. Keep your
+Jellyfin and its data until you are sure.
+
+## Update from an earlier build
+
+Replace `franchise-organizer.wasm` in the plugins folder, restart Ferrofin, and reload the web client with Ctrl+Shift+R. Franchises,
+settings and the API key stay. Then open **Dashboard, Franchise Organizer**. For posters and backdrops you had uploaded in Jellyfin, run
+`import.sh` once more (step 4 below): it adds them and leaves the rest as it is.
 
 ## Test it on a copy of your data
 
@@ -96,23 +103,26 @@ docker logs ferrofin-test 2>&1 | grep -iE "adopt|rewrote|wasm plugin|error" | he
 
 Expect a line about the adopted database and one with `loaded wasm plugin`.
 
-### 4. Give the plugin a key and your franchises
+### 4. Connect the plugin and bring your franchises
 
 1. Open <http://localhost:8097> in a **private browser window** and sign in as your Jellyfin administrator. The copy has the
    same server id as your Jellyfin, so do not add it to the Jellyfin apps.
-2. Create a key in Dashboard, API Keys. The keys copied from Jellyfin are valid too, but a new one is easy to remove.
-3. Import. The script asks for the key and does not show it:
+2. Open **Dashboard, Franchise Organizer** and press **Connect**. The plugin gets an API key of its own, which you can see and revoke
+   under Dashboard, API Keys. You can start with new franchises now, or bring those you have:
+3. Import. The script asks for that key and does not show it:
 
 ```bash
 ./import.sh http://localhost:8097 "$COPY/franchise-organizer"
 ```
 
-It prints one line per franchise, then a health report. `"Status":"Ok"` is good. `Unresolved` lists sources that lead to no
+It prints one line per franchise (`"Imported":false`: it was there already), then a health report. `"Status":"Ok"` is good. `Unresolved` lists sources that lead to no
 item, as `NotFound` or as more than one candidate; those are left out of the franchise.
 
 The settings come from `settings.json` in the same folder: hidden originals, card placement, sort names and descriptions. Originals
 are hidden only where `HideOriginals` is true and `Collection` is `Found` in the report, and only for users who can open that
-collection. Import again after changing anything in Jellyfin.
+collection. Uploaded posters and backdrops come along up to 700 KB each; the script names larger ones, to be uploaded again in the page.
+
+From now on franchises are edited in Ferrofin. Running the script again never overwrites what is there; `--replace` does.
 
 If your Jellyfin had a base URL, the server also has it inside the container. Then use
 `SERVER_URL=http://127.0.0.1:8096/yourbase ./import.sh http://localhost:8097/yourbase "$COPY/franchise-organizer"`.
@@ -127,8 +137,6 @@ franchise page. Compare with your Jellyfin:
 - as a **restricted user**: nothing they cannot open in Jellyfin may appear, in the page, in its search, or in the cards;
 - the time to open your largest franchise, once just after a restart and once more.
 
-Not there, by design: editing, Release Order and the season views, saved page settings, and uploaded artwork.
-
 ### If something is wrong
 
 | You see | Reason |
@@ -139,8 +147,6 @@ Not there, by design: editing, Release Order and the season views, saved page se
 | `This is not a franchise file` on import | The file has something this port does not know. Please keep the message. |
 | Originals are not hidden | See `HideOriginals` and `Collection` in the health report. Hard reload the page. |
 | No franchise cards | Hard reload the page. Look for `[FranchiseOrganizer]` in the browser's console. |
-
-`import.sh` can be run again at any time. It replaces what it imported before and ends with the health report.
 
 ### 6. Remove it
 
@@ -166,14 +172,14 @@ short MP4 file as a sample, `browser.js` needs Playwright):
 |---|---|
 | `gen_media.py`, `server.sh`, `setup_server.py` | make the media, run Ferrofin on 127.0.0.1:18096, create libraries, users and a key |
 | `install.py`, `franchises.py` | configure the plugin and import two franchises |
-| `test_live.py`, `test_failures.py`, `hiding.js`, `browser.js` | test order, access, watched state and refresh; failures; the web client |
+| `test_live.py`, `test_failures.py`, `test_collections.py`, `browser.js`, `hiding.js`, `modes.js`, `admin.js` | test order, access, watched state and refresh; failures; the web client |
 | `bench.py` | time it |
-| `golden/GoldenExport.cs` | record answers of the C# plugin |
+| `golden/*.cs` | record answers of the C# plugin |
 
 ## Layout
 
-- `crates/core`: model, validation, reference resolution, timeline. No HTTP, no WASM.
-- `crates/rest`: the library as one user sees it, through the server's REST API, and the routes. No WASM.
+- `crates/core`: model, validation, reference resolution, timeline, editing, dates, templates, settings. No HTTP, no WASM.
+- `crates/rest`: the library as one user sees it, through the server's REST API; storage, collections and the routes. No WASM.
 - `crates/plugin`: the adapter to Ferrofin, and the web client's files in `web/`.
 
 ## Licence and credits
@@ -181,7 +187,7 @@ short MP4 file as a sample, `browser.js` needs Playwright):
 GPL-3.0-only, see [LICENSE](LICENSE). This is a derived work of
 [Jellyfin Franchise Organizer](https://github.com/robzombie91/jellyfin-franchise-organizer) by robzombie91 (GPL-3.0): the Rust
 code in `crates/core` and `crates/rest` is ported from its C#, and the files in `crates/plugin/web` are its web client, changed
-only in the address of the API.
+in the address of the API and where Ferrofin works differently (`ferrofin.js` holds what is new).
 
 `crates/plugin/build.rs` comes from [ferrofin-plugin-template](https://github.com/mangoleaf/ferrofin-plugin-template) (MIT or
 Apache-2.0) and `crates/plugin/wit` from [Ferrofin](https://github.com/mangoleaf/ferrofin) (GPL-3.0-only).

@@ -473,10 +473,19 @@ impl Projector<'_> {
             let chosen = slot.source(&art).and_then(|s| members.iter().find(|m| m.0 == s)).and_then(|m| of(m.1));
             let member = || chosen.or_else(|| members.iter().find_map(|m| of(m.1)));
             let custom = slot.custom(&art).and_then(|c| Some((c, artwork::read(self.repository, id, c)?)));
+            if custom.is_none() && slot.custom(&art).is_some() {
+                continue; // the upload is not here: whatever the collection shows is better than a guess
+            }
             let source = match &custom {
                 Some((c, _)) => format!("upload|{}", c.sha256),
                 None => member().map_or_else(String::new, |(item, tag)| format!("{item}|{tag}")),
             };
+            // A copy the Jellyfin plugin made is taken over as it is.
+            if let (Some(tag), None) = (current, copies.get(slot.name())) {
+                copies.insert(slot.name().to_owned(), (source, tag.to_owned()));
+                changed += 1;
+                continue;
+            }
             let have = copies.get(slot.name()).filter(|(_, tag)| Some(tag.as_str()) == current).map(|(s, _)| s.as_str());
             if have.unwrap_or_default() == source && (current.is_some() || source.is_empty()) {
                 continue;
