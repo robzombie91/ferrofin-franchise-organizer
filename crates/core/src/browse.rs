@@ -222,7 +222,7 @@ impl TimelineCache {
 
 /// Everything of the library a view needs, loaded for one request.
 #[derive(Default)]
-struct Loaded {
+pub struct Loaded {
     visible: HashMap<Id, Id>,
     seasons: HashMap<Id, Rc<[SeasonInfo]>>,
     episodes: HashMap<Id, Rc<[EpisodeKey]>>,
@@ -245,6 +245,30 @@ impl TimelineSource for Loaded {
     fn date_of(&self, item: Id) -> Option<Date> {
         self.dates.get(&item).copied()
     }
+}
+
+/// Loads what the engine needs to know about a view, given the visible item of each source.
+pub fn load(library: &impl Library, visible: &HashMap<Id, Id>, view: &View) -> Result<Loaded> {
+    let mut loaded = Loaded { visible: visible.clone(), ..Loaded::default() };
+    for node in view.all() {
+        let series = match node {
+            NodeRef::Group(_) => None,
+            NodeRef::Item(i) => {
+                if let Some(&item) = visible.get(&i.source_id) {
+                    if let Some(date) = library.date_of(item)? {
+                        loaded.dates.insert(item, date);
+                    }
+                }
+                i.anchor.map(|a| a.source_id)
+            }
+            _ => node.source(),
+        };
+        if let Some(&item) = series.and_then(|s| visible.get(&s)).filter(|i| !loaded.episodes.contains_key(i)) {
+            loaded.seasons.insert(item, library.seasons(item)?);
+            loaded.episodes.insert(item, library.episodes(item)?);
+        }
+    }
+    Ok(loaded)
 }
 
 /// One franchise as one user sees it. Creating it fails with "not found" when nothing of it is visible.
@@ -298,8 +322,8 @@ impl<'a, L: Library> Browser<'a, L> {
         if visible.is_empty() { Err(Error::not_found()) } else { Ok(Self { library, doc, cache, visible }) }
     }
 
-    pub fn views(&self) -> Vec<ViewSummary> {
-        let shown = self.doc.views.iter().enumerate().filter(|(_, v)| !v.hidden);
+    pub fn views(&self, include_hidden: bool) -> Vec<ViewSummary> {
+        let shown = self.doc.views.iter().enumerate().filter(|(_, v)| include_hidden || !v.hidden);
         shown.map(|(i, v)| ViewSummary { id: v.id, name: v.name.clone(), presentation: v.presentation, is_default: i == 0 }).collect()
     }
 
@@ -320,28 +344,8 @@ impl<'a, L: Library> Browser<'a, L> {
         Ok(revision)
     }
 
-    /// Loads what the engine needs to know about a view.
     fn load(&self, view: &View) -> Result<Loaded> {
-        let mut loaded = Loaded { visible: self.visible.clone(), ..Loaded::default() };
-        for node in view.all() {
-            let series = match node {
-                NodeRef::Group(_) => None,
-                NodeRef::Item(i) => {
-                    if let Some(item) = self.item_of(i.source_id) {
-                        if let Some(date) = self.library.date_of(item)? {
-                            loaded.dates.insert(item, date);
-                        }
-                    }
-                    i.anchor.map(|a| a.source_id)
-                }
-                _ => node.source(),
-            };
-            if let Some(item) = series.and_then(|s| self.item_of(s)).filter(|i| !loaded.episodes.contains_key(i)) {
-                loaded.seasons.insert(item, self.library.seasons(item)?);
-                loaded.episodes.insert(item, self.library.episodes(item)?);
-            }
-        }
-        Ok(loaded)
+        load(self.library, &self.visible, view)
     }
 
     fn item_of(&self, source: Id) -> Option<Id> {
@@ -396,6 +400,20 @@ impl<'a, L: Library> Browser<'a, L> {
             section_index: None,
         };
         Ok(page.iter().enumerate().map(describe).collect())
+    }
+
+    /// The timeline of a document that is not stored: nothing is cached, and entries without an item are left out.
+    pub fn preview(&self, view: Id, order: Option<Order>, start: usize, limit: usize) -> Result<Page<TimelineEntry>> {
+        let view = self.doc.views.iter().find(|v| v.id == view).unwrap_or(&self.doc.views[0]);
+        let entries = self.fresh_entries(view, Self::order_of(view, order))?;
+        let mut items = self.described(view, &entries, start, limit)?;
+        items.retain(|e| e.item.is_some());
+        Ok(Page { items, total_record_count: entries.len(), start_index: start, revision: Some(self.revision()?) })
+    }
+
+    pub fn fresh_entries(&self, view: &View, order: Order) -> Result<Vec<Entry>> {
+        let loaded = self.load(view)?;
+        Ok(ViewContext::new(view, &loaded).build(order))
     }
 
     /// The first entry the user has not played, in timeline order.

@@ -3,25 +3,41 @@
 //! the traits [`resolve::Identities`] and [`browse::Library`], so plain `cargo test` runs all of it.
 
 pub mod browse;
+pub mod dates;
+pub mod draft;
+pub mod edit;
+pub mod filename;
 pub mod id;
+pub mod image;
+pub mod json;
 pub mod model;
+pub mod preferences;
 pub mod resolve;
+pub mod settings;
+pub mod template;
+pub mod text;
 pub mod time;
 pub mod timeline;
 pub mod validate;
 
 pub use id::Id;
-pub use time::Date;
+pub use time::{Date, Day};
 
-/// Why an operation was refused (the C# plugin's `FranchiseError`, as far as reading needs it).
+/// Why an operation was refused (the C# plugin's `FranchiseError`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
     /// The request is invalid (400).
     Invalid,
     /// No such thing, or nothing of it is visible to the user (404).
     NotFound,
+    /// The request must say which version it changes (428).
+    PreconditionRequired,
     /// The revision the client holds is stale (412).
     PreconditionFailed,
+    /// The stored state does not allow it (409).
+    Conflict,
+    /// Something outside could not be reached (502). The message may be shown.
+    External,
     /// The library could not be read (502).
     Unavailable,
 }
@@ -38,6 +54,10 @@ impl Error {
         Self { kind, message: message.into() }
     }
 
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::new(ErrorKind::Invalid, message)
+    }
+
     pub fn not_found() -> Self {
         Self::new(ErrorKind::NotFound, "Not found.")
     }
@@ -47,8 +67,10 @@ impl Error {
         match self.kind {
             ErrorKind::Invalid => 400,
             ErrorKind::NotFound => 404,
+            ErrorKind::PreconditionRequired => 428,
             ErrorKind::PreconditionFailed => 412,
-            ErrorKind::Unavailable => 502,
+            ErrorKind::Conflict => 409,
+            ErrorKind::External | ErrorKind::Unavailable => 502,
         }
     }
 }

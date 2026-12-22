@@ -20,7 +20,7 @@ short = lambda s: s.replace("-", "")
 
 def cold():
     """An import drops everything cached, as LibraryChanged does."""
-    assert api.plugin("POST", "/Import", key, body=docs["Ring"])[0] == 200
+    assert api.plugin("POST", "/Import", key, body=docs["Ring"], query={"replace": "true"})[0] == 200
 
 
 def timed(path, token, **query):

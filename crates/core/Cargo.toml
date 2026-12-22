@@ -10,3 +10,5 @@ publish.workspace = true
 serde = { version = "1", features = ["derive"] }
 # The server's own item objects are passed through; preserve_order keeps their fields as sent.
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+unicode-normalization = "0.1"

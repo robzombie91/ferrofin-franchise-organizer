@@ -1,14 +1,14 @@
-//! One franchise as the C# plugin stores it (schema 1 to 4), read as is. References only, never media metadata.
+//! One franchise as the C# plugin stores it (schema 1 to 4), read and written as is. References only, never media metadata.
 //! Unknown members are refused, as in the C# plugin: a document from a newer build must not be half understood.
 
 use crate::{Date, Id};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const OLDEST_SCHEMA: i32 = 1;
 pub const CURRENT_SCHEMA: i32 = 4;
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Franchise {
     pub schema_version: i32,
@@ -23,7 +23,7 @@ pub struct Franchise {
 }
 
 /// A media item the franchise draws from.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Source {
     pub id: Id,
@@ -31,7 +31,7 @@ pub struct Source {
     pub reference: MediaRef,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum MediaKind {
     Series,
     Movie,
@@ -39,7 +39,7 @@ pub enum MediaKind {
 }
 
 /// Durable reference to a library item.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MediaRef {
     pub kind: MediaKind,
@@ -54,14 +54,14 @@ pub struct MediaRef {
     pub year: Option<i32>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Presentation {
     Grouped,
     Flat,
 }
 
 /// A viewing order over the franchise's sources.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct View {
     pub id: Id,
@@ -74,25 +74,25 @@ pub struct View {
     #[serde(default)]
     pub entry_overrides: Vec<EntryOverride>,
     /// Left out of the selector that users see. A presentation choice, not access control.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
 pub enum Ordering {
     #[default]
     Manual,
     Chronological,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Placement {
     After,
     Before,
 }
 
 /// Places an item between the episodes of a series by number, so it stays put when episodes are renamed, added or missing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Anchor {
     pub source_id: Id,
@@ -102,7 +102,7 @@ pub struct Anchor {
     pub placement: Placement,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EntryKey {
     pub node_id: Id,
@@ -113,7 +113,7 @@ pub struct EntryKey {
 }
 
 /// A sort date, or a hidden flag, for one entry.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EntryOverride {
     pub key: EntryKey,
@@ -123,7 +123,7 @@ pub struct EntryOverride {
     pub hidden: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Node {
     Series(SeriesNode),
@@ -133,7 +133,7 @@ pub enum Node {
 }
 
 /// All seasons of one series source, discovered at run time.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SeriesNode {
     pub id: Id,
@@ -141,15 +141,15 @@ pub struct SeriesNode {
 }
 
 /// One season of a series source, or a range of its episodes.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SeasonNode {
     pub id: Id,
     pub source_id: Id,
     pub season_number: i32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_episode: Option<i32>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_episode: Option<i32>,
 }
 
@@ -176,7 +176,7 @@ impl SeasonNode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
 pub enum Category {
     Movie,
     Special,
@@ -188,7 +188,7 @@ pub enum Category {
 }
 
 /// One playable library item: a movie, or an episode such as a special, placed on its own.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ItemNode {
     pub id: Id,
@@ -199,7 +199,7 @@ pub struct ItemNode {
     pub anchor: Option<Anchor>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum GroupKind {
     Category,
     Arc,
@@ -208,7 +208,7 @@ pub enum GroupKind {
 }
 
 /// A named section holding items chosen from anywhere in the library. Groups do not nest.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GroupNode {
     pub id: Id,
@@ -277,7 +277,7 @@ impl View {
 }
 
 /// Stable identity of a section of a flat view: the node, and the season number for a series node.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SectionKey {
     pub node_id: Id,
@@ -286,7 +286,7 @@ pub struct SectionKey {
 }
 
 /// Virtual name, number, position and visibility of one section.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SectionOverride {
     pub key: SectionKey,
@@ -298,4 +298,51 @@ pub struct SectionOverride {
     pub position: Option<f64>,
     #[serde(default)]
     pub hidden: bool,
+}
+
+impl Node {
+    /// The same node under new ids.
+    pub fn new_id(self) -> Self {
+        match self {
+            Self::Series(n) => Self::Series(SeriesNode { id: Id::random(), ..n }),
+            Self::Season(n) => Self::Season(SeasonNode { id: Id::random(), ..n }),
+            Self::Item(n) => Self::Item(ItemNode { id: Id::random(), ..n }),
+            Self::Group(n) => {
+                let children = n.children.into_iter().map(|c| ItemNode { id: Id::random(), ..c }).collect();
+                Self::Group(GroupNode { id: Id::random(), children, ..n })
+            }
+        }
+    }
+}
+
+impl Franchise {
+    /// The oldest schema that can hold this content, so that a file is not raised further than it needs.
+    pub fn required_schema(&self) -> i32 {
+        let nodes = || self.views.iter().flat_map(View::all);
+        if nodes().any(|n| matches!(n, NodeRef::Season(s) if s.is_ranged())) {
+            4
+        } else if self.views.iter().any(|v| v.ordering != Ordering::Manual || !v.entry_overrides.is_empty()) || nodes().any(|n| matches!(n, NodeRef::Item(i) if i.anchor.is_some())) {
+            3
+        } else if nodes().any(|n| !matches!(n, NodeRef::Series(_))) || self.sources.iter().any(|s| s.reference.kind == MediaKind::Episode) {
+            2
+        } else {
+            1
+        }
+    }
+
+    pub fn source(&self, id: Id) -> Option<&Source> {
+        self.sources.iter().find(|s| s.id == id)
+    }
+
+    /// As the C# plugin writes it: older builds refuse members newer than the file's schema.
+    pub fn to_json(&self) -> serde_json::Value {
+        let mut root = crate::json::stored(self);
+        if self.schema_version < 3 {
+            for view in root["views"].as_array_mut().into_iter().flatten().filter_map(serde_json::Value::as_object_mut) {
+                view.shift_remove("ordering");
+                view.shift_remove("entryOverrides");
+            }
+        }
+        root
+    }
 }

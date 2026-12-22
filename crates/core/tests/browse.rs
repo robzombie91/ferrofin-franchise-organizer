@@ -256,7 +256,7 @@ fn json_uses_the_names_of_the_csharp_api_and_leaves_out_nulls() {
         "Items": [{"Index": 0, "NodeId": node.id, "Kind": "Item", "Category": "Movie", "Date": "2001-02-03T00:00:00.0000000Z", "DateSource": "Jellyfin",
             "Item": {"Id": id, "Name": "Movie", "UserData": {"Played": false}}, "SectionNodeId": node.id}],
         "TotalRecordCount": 1, "StartIndex": 0, "Revision": "d1.0.0"}));
-    assert_eq!(serde_json::to_value(w.browser().views()).unwrap(), json!([{"Id": w.view(), "Name": "v", "Presentation": "Flat", "IsDefault": true}]));
+    assert_eq!(serde_json::to_value(w.browser().views(false)).unwrap(), json!([{"Id": w.view(), "Name": "v", "Presentation": "Flat", "IsDefault": true}]));
 }
 
 #[test]

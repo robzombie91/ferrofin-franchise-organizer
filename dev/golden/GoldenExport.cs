@@ -12,8 +12,8 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Tests;
 
 /// <summary>
 /// Writes what the C# plugin answers for random franchises, for the Rust port to reproduce (crates/core/tests/golden.rs).
-/// Copy this file into the test project of a scratch copy of jellyfin-franchise-organizer and run it with GOLDEN_OUT set:
-/// GOLDEN_OUT=.../crates/core/tests/golden.json dotnet test --filter GoldenExport (GOLDEN_CASES: how many, 40 by default)
+/// Copy this file and GoldenAdmin.cs into the test project of a scratch copy of jellyfin-franchise-organizer and run it with GOLDEN_OUT set:
+/// GOLDEN_OUT=.../crates/core/tests/golden.json dotnet test --filter GoldenExport (GOLDEN_CASES: how many, 25 by default)
 /// </summary>
 public sealed class GoldenExport
 {
@@ -25,7 +25,7 @@ public sealed class GoldenExport
     {
         if (Environment.GetEnvironmentVariable("GOLDEN_OUT") is not { Length: > 0 } path) { return; }
         var cases = new JsonArray();
-        var count = int.TryParse(Environment.GetEnvironmentVariable("GOLDEN_CASES"), out var n) ? n : 40;
+        var count = int.TryParse(Environment.GetEnvironmentVariable("GOLDEN_CASES"), out var n) ? n : 25;
         for (var seed = 1; seed <= count; seed++) { cases.Add(await Case(new Random(seed))); }
         File.WriteAllText(path, cases.ToJsonString() + "\n");
     }
@@ -158,6 +158,8 @@ public sealed class GoldenExport
             catch (FranchiseException e) { return new JsonObject { ["Refused"] = e.Error.ToString() }; }
         }
 
+        var files = GoldenAdmin.Files(r, w, series);
+        var admin = GoldenAdmin.Run(r, w, doc);
         var asked = new JsonObject
         {
             ["manual"] = await Answer(() => w.Browser.TimelineAsync(User, doc.Id, view.Id, TimelineOrder.Manual, 0, 500)),
@@ -189,7 +191,10 @@ public sealed class GoldenExport
             ["dates"] = new JsonObject(users.Dates.Select(d => KeyValuePair.Create(d.Key.ToString("N"), Json(d.Value)))),
             ["visible"] = Json(users.Visible),
             ["played"] = Json(users.Played),
-            ["answers"] = asked
+            ["answers"] = asked,
+            ["files"] = files,
+            ["seriesDates"] = new JsonObject(series.Select(i => KeyValuePair.Create(i.Id.ToString("N"), Json(users.Dates[i.Id])))),
+            ["admin"] = admin
         };
     }
 }

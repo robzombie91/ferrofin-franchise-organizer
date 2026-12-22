@@ -37,7 +37,7 @@ match sys.argv[1]:
         good = franchises.documents(key)[0]
         for name, changes in (("bad key", {"ApiKey": "0" * 32}), ("no key", {"ApiKey": ""}), ("dead address", {"ServerUrl": "http://127.0.0.1:9"}), ("repaired", {})):
             configure(**changes)
-            assert api.plugin("POST", "/Import", key, body=good)[0] == 200  # drops the cache
+            assert api.plugin("POST", "/Import", key, body=good, query={"replace": "true"})[0] == 200  # drops the cache
             show(name)
     case "stale":
         good = franchises.documents(key)[0]
@@ -46,7 +46,7 @@ match sys.argv[1]:
             source["ref"]["lastItemId"] = str(uuid.uuid4())
         for name, doc in (("ids all lost, found by provider id and path", lost), ("the same, cached", None), ("original", good)):
             if doc:
-                assert api.plugin("POST", "/Import", key, body=doc)[0] == 200
+                assert api.plugin("POST", "/Import", key, body=doc, query={"replace": "true"})[0] == 200
             show(name)
     case "flood":
         with ThreadPoolExecutor(300) as pool:

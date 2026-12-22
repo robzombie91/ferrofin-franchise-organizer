@@ -25,6 +25,8 @@ pub struct Server {
     /// Libraries each user may open.
     pub access: RefCell<HashMap<Id, Vec<Id>>>,
     pub played: RefCell<Vec<Id>>,
+    pub members: RefCell<HashMap<Id, Vec<Id>>>,
+    pub files: RefCell<HashMap<String, Vec<u8>>>,
     pub log: RefCell<Vec<String>>,
     pub status: Cell<u16>,
 }
@@ -46,7 +48,7 @@ impl Server {
         items.push(episode(NEXT, "Next", MORE, 0, 1, "2002-01-01T00:00:00.0000000Z"));
         items.extend((1..=2).map(|n| episode(NEXT, "Next", MORE, 1, n, "2002-01-01T00:00:00.0000000Z")));
         let access = HashMap::from([(ADMIN, vec![SHOWS, MORE]), (RESTRICTED, vec![SHOWS])]);
-        Self { items: items.into(), access: access.into(), played: RefCell::default(), log: RefCell::default(), status: Cell::new(200) }
+        Self { items: items.into(), access: access.into(), played: RefCell::default(), members: RefCell::default(), files: RefCell::default(), log: RefCell::default(), status: Cell::new(200) }
     }
 
     pub fn requests(&self) -> Vec<String> {
@@ -70,6 +72,11 @@ impl Server {
         };
         let list = |found: Vec<Value>| Some(json!({"TotalRecordCount": found.len(), "Items": found}));
         match path.trim_start_matches('/').split('/').collect::<Vec<_>>()[..] {
+            ["Users"] => Some(json!([{"Id": RESTRICTED, "Policy": {"IsAdministrator": false}}, {"Id": ADMIN, "Policy": {"IsAdministrator": true}}])),
+            ["Plugins"] => Some(json!([])),
+            ["Items"] if q.contains_key("parentId") => list(self.members(q["parentId"].parse().unwrap()).iter().map(|m| json!({"Id": m})).collect()),
+            ["Items", _, "Images"] => Some(json!([])),
+            ["Items", _, "Images", _] => Some(json!("picture")),
             ["Users", id] => {
                 let folders = access.get(&id.parse().ok()?)?;
                 Some(json!({"Id": id, "Policy": {"EnableAllFolders": false, "EnabledFolders": folders, "IsDisabled": folders.is_empty()}}))
@@ -92,12 +99,63 @@ impl Server {
 }
 
 impl Fetch for Server {
-    fn get(&self, path: &str) -> Result<(u16, Vec<u8>), String> {
-        self.log.borrow_mut().push(path.into());
+    fn send(&self, method: &str, path: &str, body: Option<(&str, &[u8])>) -> Result<(u16, Vec<u8>), String> {
+        self.log.borrow_mut().push(if method == "GET" { path.into() } else { format!("{method} {path}") });
         if self.status.get() != 200 {
             return Ok((self.status.get(), vec![]));
         }
+        if method != "GET" {
+            return Ok(self.write(method, path, body.map_or(&[], |b| b.1)));
+        }
         Ok(self.answer(path).map_or((404, vec![]), |v| (200, serde_json::to_vec(&v).unwrap())))
+    }
+
+    fn download(&self, url: &str) -> Result<(u16, Vec<u8>), String> {
+        Ok(self.files.borrow().get(url).map_or((404, vec![]), |f| (200, f.clone())))
+    }
+}
+
+impl Server {
+    pub fn item(&self, id: Id) -> Value {
+        self.items.borrow().iter().find(|i| i["Id"] == id.to_string()).cloned().unwrap_or_default()
+    }
+
+    pub fn members(&self, id: Id) -> Vec<Id> {
+        self.members.borrow().get(&id).cloned().unwrap_or_default()
+    }
+
+    // Collections, items and images, as far as the plugin writes them.
+    fn write(&self, method: &str, path: &str, body: &[u8]) -> (u16, Vec<u8>) {
+        let (path, query) = path.split_once('?').unwrap_or((path, ""));
+        let q: HashMap<&str, &str> = query.split('&').filter_map(|p| p.split_once('=')).collect();
+        let ids = || q["ids"].split(',').map(|i| i.parse::<Id>().unwrap());
+        let mut items = self.items.borrow_mut();
+        fn at<'a>(items: &'a mut [Value], id: &str) -> &'a mut Value {
+            items.iter_mut().find(|i| i["Id"] == id).expect("an item that exists")
+        }
+        match (method, &path.trim_start_matches('/').split('/').collect::<Vec<_>>()[..]) {
+            ("POST", ["Collections"]) => {
+                let id = Id(0x9000 + items.len() as u128);
+                let name = q["name"].replace("%20", " ").replace("%5B", "[").replace("%5D", "]");
+                items.push(json!({"Id": id, "Type": "BoxSet", "Name": name, "Path": format!("/data/collections/{name} [boxset]"), "ProviderIds": {}, "Overview": "kept", "library": BOXES}));
+                return (200, json!({"Id": id}).to_string().into_bytes());
+            }
+            ("POST", ["Collections", id, "Items"]) => self.members.borrow_mut().entry(id.parse().unwrap()).or_default().extend(ids()),
+            ("DELETE", ["Collections", id, "Items"]) => self.members.borrow_mut().entry(id.parse().unwrap()).or_default().retain(|m| !ids().any(|i| i == *m)),
+            ("POST", ["Items", id]) => {
+                let new: Value = serde_json::from_slice(body).unwrap();
+                assert_eq!(new["library"], at(&mut items, id)["library"], "the whole item has to be sent back");
+                *at(&mut items, id) = new;
+            }
+            ("DELETE", ["Items", id]) => items.retain(|i| i["Id"] != *id),
+            ("POST", ["Items", id, "Images", kind]) => {
+                let tag = json!(format!("tag{}", body.len()));
+                if *kind == "Primary" { at(&mut items, id)["ImageTags"] = json!({"Primary": tag}) } else { at(&mut items, id)["BackdropImageTags"] = json!([tag]) }
+            }
+            ("DELETE", ["Items", id, "Images", kind]) => drop(at(&mut items, id).as_object_mut().unwrap().remove(if *kind == "Primary" { "ImageTags" } else { "BackdropImageTags" })),
+            _ => panic!("unexpected request {method} {path}"),
+        }
+        (204, vec![])
     }
 }
 

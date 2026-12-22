@@ -2,6 +2,8 @@
 #![allow(dead_code)]
 
 use franchise_core::browse::{Item, Label, Library};
+use franchise_core::dates::{FactSource, Facts};
+use franchise_core::edit::Access;
 use franchise_core::model::*;
 use franchise_core::resolve::{resolve, Identities, MediaItem};
 use franchise_core::timeline::*;
@@ -37,6 +39,7 @@ pub struct Lib {
     pub hidden: HashSet<Id>,
     pub played: HashSet<Id>,
     pub version: u32,
+    pub files: HashMap<Id, String>,
     /// Items described, to see that only what is needed is read.
     pub described: RefCell<usize>,
 }
@@ -88,7 +91,7 @@ impl Lib {
     }
 
     pub fn add(&mut self, name: &str, kind: MediaKind) -> Id {
-        let item = MediaItem { id: id(), kind, name: name.into(), path: Some(format!("/media/{name}")), provider_ids: BTreeMap::from([("Tvdb".into(), format!("{kind:?} {name}"))]) };
+        let item = MediaItem { id: id(), kind, name: name.into(), path: Some(format!("/media/{name}")), provider_ids: BTreeMap::from([("Tvdb".into(), format!("{kind:?} {name}"))]), year: None };
         self.names.insert(item.id, name.into());
         self.media.push(Rc::new(item));
         self.media.last().unwrap().id
@@ -161,6 +164,26 @@ impl Identities for Lib {
     }
     fn by_path(&self, kind: MediaKind, path: &str) -> Result<Vec<Rc<MediaItem>>> {
         Ok(self.media.iter().filter(|m| m.kind == kind && m.path.as_deref() == Some(path)).cloned().collect())
+    }
+}
+
+impl Access for Lib {
+    fn get(&self, id: Id) -> Result<Option<Rc<MediaItem>>> {
+        self.by_id(MediaKind::Series, id)
+    }
+    fn can_see(&self, id: Id) -> Result<bool> {
+        Ok(!self.hidden.contains(&id) && self.names.contains_key(&id))
+    }
+}
+
+impl FactSource for Lib {
+    fn facts(&self, ids: &[Id]) -> Result<HashMap<Id, Facts>> {
+        let fact = |id: &Id| {
+            let series = self.episodes.iter().find(|(_, e)| e.iter().any(|e| e.id == *id)).map(|(s, _)| *s);
+            let kind = if series.is_some() { "Episode" } else if self.episodes.contains_key(id) { "Series" } else { "Movie" };
+            Facts { name: self.names[id].clone(), series_name: series.map(|s| self.names[&s].clone()), series_id: series, kind: kind.into(), premiere: self.dates.get(id).copied(), file: self.files.get(id).cloned(), episode_end: None }
+        };
+        Ok(ids.iter().filter(|i| !self.hidden.contains(i)).map(|i| (*i, fact(i))).collect())
     }
 }
 

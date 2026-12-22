@@ -1,6 +1,6 @@
 [package]
 name = "franchise-organizer"
-description = "Franchise Organizer for Ferrofin (proof of concept)."
+description = "Franchise Organizer for Ferrofin."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,11 +10,11 @@ publish.workspace = true
 [package.metadata.ferrofin]
 guid = "d89ae449-6231-413b-b41c-3b68a8d851ca"
 name = "Franchise Organizer"
-description = "Franchises that mix series, films and specials, in viewing order (proof of concept port of the Jellyfin plugin)."
+description = "Franchises that mix series, films and specials, each in its own viewing order. A port of the Jellyfin plugin."
 owner = "robzombie91"
 category = "General"
-# No public network access. The plugin only calls the server it runs in; that needs FERROFIN_WASM_PRIVATE_HTTP_ALLOW.
-egress = []
+# Only for the community templates. Calling the server it runs in needs FERROFIN_WASM_PRIVATE_HTTP_ALLOW besides.
+egress = ["raw.githubusercontent.com"]
 
 [lib]
 crate-type = ["cdylib"]

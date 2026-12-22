@@ -51,8 +51,62 @@ impl Date {
         civil(self.0.div_euclid(PER_DAY)).0
     }
 
+    /// The day as written, never converted between time zones.
+    pub fn day(self) -> Day {
+        Day(self.0.div_euclid(PER_DAY))
+    }
+
+    /// Now, from the system clock.
+    pub fn now() -> Self {
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        Self(days(1970, 1, 1) * PER_DAY + (since.as_nanos() / 100) as i64)
+    }
+
     pub fn add_days(self, n: i64) -> Self {
         Self(self.0 + n * PER_DAY)
+    }
+}
+
+/// A calendar day, counted from 0001-01-01 as .NET's DateOnly is.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Day(pub i64);
+
+impl Day {
+    /// A real day of the Gregorian calendar, or `None`.
+    pub fn new(y: i64, m: i64, d: i64) -> Option<Self> {
+        valid_day(y, m, d).then(|| Self(days(y, m, d)))
+    }
+
+    pub fn year(self) -> i64 {
+        civil(self.0).0
+    }
+
+    pub fn add_years(self, n: i64) -> Self {
+        let (y, m, d) = civil(self.0);
+        Self::new(y + n, m, d).or_else(|| Self::new(y + n, 2, 28)).unwrap_or(self)
+    }
+
+    pub fn date(self) -> Date {
+        Date(self.0 * PER_DAY)
+    }
+}
+
+impl fmt::Display for Day {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (y, m, d) = civil(self.0);
+        write!(f, "{y:04}-{m:02}-{d:02}")
+    }
+}
+
+impl fmt::Debug for Day {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self}")
+    }
+}
+
+impl Serialize for Day {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
     }
 }
 

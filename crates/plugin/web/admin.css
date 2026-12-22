@@ -1,0 +1,233 @@
+/* Franchise Organizer administration page (1.0.0.5). Colours come from Jellyfin's theme variables (and a skin's accent), with the stock dark values only as
+   fallbacks. The layout follows the page's own width through container queries (the same limits as layout.js):
+   compact < 37.5em: one pane at a time (the list, or a franchise with a Back button); medium < 60em: the franchise with a switcher for the list;
+   wide < 94em: the list beside the franchise; extra wide: a third column with a preview, the franchise at a glance and quick links. */
+.foAdmTheme {
+  --fa-bg: var(--jf-palette-background-default, #101010);
+  --fa-surface: var(--jf-palette-background-paper, #1c1c1c);
+  --fa-text: var(--jf-palette-text-primary, #fff);
+  --fa-muted: var(--jf-palette-text-secondary, rgba(255,255,255,.68));
+  --fa-line: var(--jf-palette-divider, rgba(128,128,128,.3));
+  --fa-accent: var(--uiAccentColor, var(--activeColor, var(--jf-palette-primary-main, #00a4dc)));
+  --fa-ok: #6fcf7b; --fa-warn: #f0b43c; --fa-bad: #ef6a5f;
+  --fa-radius: var(--fo-radius, .6em);
+  /* the workspace's older parts (order editor, dialogs) read these */
+  --fo-ws-bg: var(--fa-bg); --fo-ws-surface: var(--fa-surface); --fo-ws-text: var(--fa-text); --fo-ws-muted: var(--fa-muted); --fo-ws-line: var(--fa-line); --fo-ws-accent: var(--fa-accent);
+  color: var(--fa-text);
+  accent-color: var(--fa-accent);
+}
+.foAdm { container: adm / inline-size; font-size: 15px; line-height: 1.4; }
+.foAdm *, .foAdmModal *, .foAdmMenu * { box-sizing: border-box; }
+.foAdm [hidden], .foAdmModal [hidden] { display: none !important; }
+.foAdm .grow, .foAdmModal .grow { flex: 1; }
+.foAdm h1, .foAdm h2, .foAdm h3, .foAdm h4, .foAdmModal h3, .foAdmModal h4 { font-weight: 600; }
+.foAdmIco { width: 1.15em; height: 1.15em; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* buttons, chips, inputs */
+.foAdmTheme .foAdmBtn { display: inline-flex; align-items: center; justify-content: center; gap: .45em; padding: .5em .95em; min-height: 2.6em; border-radius: .45em; border: 1px solid var(--fa-line);
+  background: var(--fa-surface); color: var(--fa-text); font: inherit; font-size: .95em; cursor: pointer; white-space: nowrap; text-decoration: none; margin: 0; transition: border-color .15s, background .15s; }
+.foAdmTheme .foAdmBtn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--fa-accent) 60%, var(--fa-line)); }
+.foAdmTheme .foAdmBtn:disabled { opacity: .5; cursor: default; }
+.foAdmTheme .foAdmBtn.primary { background: var(--fa-accent); border-color: transparent; color: #fff; font-weight: 600; }
+.foAdmTheme .foAdmBtn.ghost { background: transparent; border-color: transparent; }
+.foAdmTheme .foAdmBtn.ghost:hover:not(:disabled) { background: rgba(128,128,128,.15); }
+.foAdmTheme .foAdmBtn.danger { border-color: color-mix(in srgb, var(--fa-bad) 70%, transparent); color: var(--fa-bad); }
+.foAdmTheme .foAdmBtn.on { border-color: var(--fa-accent); }
+.foAdmTheme .foAdmBtn.iconOnly { padding: .5em; width: 2.6em; }
+.foAdmTheme :focus-visible { outline: 2px solid var(--fa-accent); outline-offset: 2px; }
+.foAdmChip { display: inline-flex; align-items: center; gap: .35em; padding: .15em .65em; border-radius: 999px; border: 1px solid var(--fa-line); font-size: .82em; color: var(--fa-muted); white-space: nowrap; background: transparent; font-family: inherit; }
+.foAdmChip.ok { color: var(--fa-ok); border-color: color-mix(in srgb, var(--fa-ok) 45%, transparent); }
+.foAdmChip.warn { color: var(--fa-warn); border-color: color-mix(in srgb, var(--fa-warn) 45%, transparent); }
+.foAdmChip.bad { color: var(--fa-bad); border-color: color-mix(in srgb, var(--fa-bad) 45%, transparent); }
+.foAdmChip.asButton { cursor: pointer; }
+.foAdmDot { width: .55em; height: .55em; border-radius: 50%; background: currentColor; display: inline-block; flex: none; }
+.foAdmItem .foAdmDot { width: .65em; height: .65em; }
+.foAdmDot.ok { color: var(--fa-ok); } .foAdmDot.warn { color: var(--fa-warn); } .foAdmDot.bad { color: var(--fa-bad); }
+.foAdmTheme .foAdmInput, .foAdmTheme textarea.foAdmInput { background: var(--fa-bg); color: var(--fa-text); border: 1px solid var(--fa-line); border-radius: .4em; padding: .55em .7em; font: inherit; width: 100%; min-height: 2.6em; }
+.foAdmTheme textarea.foAdmInput { min-height: 6em; resize: vertical; }
+.foAdmTheme .foAdmInput::placeholder { color: var(--fa-muted); }
+.foAdmHint { color: var(--fa-muted); font-size: .86em; margin: .3em 0 0; line-height: 1.45; }
+.foAdmSub { color: var(--fa-muted); font-size: .86em; margin: 0 0 .8em; }
+.foAdmLabel, .foAdmField > label { font-size: .85em; color: var(--fa-muted); }
+.foAdmField { display: flex; flex-direction: column; gap: .35em; margin: .85em 0 0; }
+.foAdmChipList { display: flex; flex-wrap: wrap; gap: .4em; }
+.foAdmActions { display: flex; gap: .5em; flex-wrap: wrap; justify-content: flex-end; margin-top: 1em; }
+.foAdmActions.start { justify-content: flex-start; }
+.foAdmToolbar { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+.foAdmToolbar > .foAdmInput[type=search] { flex: 1 1 14em; width: auto; }
+.foAdmToolbar > select.foAdmInput { width: auto; }
+.foAdmPills { display: flex; flex-wrap: wrap; gap: .35em; }
+.foAdmTheme .foAdmPill { padding: .35em .8em; border: 1px solid var(--fa-line); border-radius: 999px; font: inherit; font-size: .88em; background: transparent; color: var(--fa-text); cursor: pointer; min-height: 2.2em; }
+.foAdmTheme .foAdmPill[aria-pressed=true] { border-color: var(--fa-accent); background: color-mix(in srgb, var(--fa-accent) 22%, transparent); }
+.foAdmTheme .foAdmPill.warn:not([aria-pressed=true]) { color: var(--fa-warn); }
+.foAdmTheme .foAdmPill:disabled { opacity: .5; cursor: default; }
+.foAdmRow { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: .65em 0; border-top: 1px solid var(--fa-line); }
+.foAdmCard > .foAdmRow:first-of-type, .foAdmSub + .foAdmRow { border-top: 0; }
+.foAdmRowText { min-width: 0; cursor: pointer; } .foAdmRowText b { font-weight: 500; display: block; } .foAdmRowText span { color: var(--fa-muted); font-size: .84em; }
+.foAdmTheme .foAdmSwitch { appearance: none; -webkit-appearance: none; width: 2.7em; height: 1.55em; border-radius: 999px; background: rgba(128,128,128,.45); position: relative; flex: none; cursor: pointer; margin: 0; transition: background .15s; }
+.foAdmTheme .foAdmSwitch::after { content: ''; position: absolute; top: .2em; left: .2em; width: 1.15em; height: 1.15em; border-radius: 50%; background: #fff; transition: left .15s; }
+.foAdmTheme .foAdmSwitch:checked { background: var(--fa-accent); } .foAdmTheme .foAdmSwitch:checked::after { left: 1.35em; }
+.foAdmTheme .foAdmSwitch:disabled { opacity: .45; cursor: default; }
+.foAdmDetails summary { cursor: pointer; color: var(--fa-accent); padding: .4em 0; }
+
+/* top bar */
+.foAdmTop { display: flex; align-items: center; gap: .6em 1em; flex-wrap: wrap; padding-bottom: .9em; margin-bottom: .9em; border-bottom: 1px solid var(--fa-line); }
+.foAdmTop h1 { font-size: 1.45em; margin: 0; }
+.foAdmTopActions { display: flex; gap: .5em; flex-wrap: wrap; align-items: center; }
+.foAdmMore { display: none !important; }
+.foAdmNotice:not(:empty) { margin-bottom: .9em; }
+.foAdm .foWsBanner { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; border-radius: .5em; padding: .6em .9em; background: var(--fa-surface); }
+.foAdm .foWsBanner.warn { border-color: var(--fa-warn); }
+
+/* body: list | detail | side */
+.foAdmBody { display: grid; gap: 1.1em; align-items: start; grid-template-columns: minmax(0, 1fr); }
+.foAdmList { display: flex; flex-direction: column; gap: .55em; min-width: 0; }
+.foAdmSearch { display: flex; align-items: center; gap: .5em; border: 1px solid var(--fa-line); background: var(--fa-bg); border-radius: .45em; padding: 0 .7em; color: var(--fa-muted); }
+.foAdmTheme .foAdmSearch input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fa-text); font: inherit; padding: .6em 0; outline: none; }
+.foAdmSearch:focus-within { border-color: var(--fa-accent); }
+.foAdmFilters { display: flex; gap: .4em; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.foAdmTheme .foAdmSort { width: auto; min-height: 2.2em; padding: .25em .5em; font-size: .88em; }
+.foAdmItems { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .15em; }
+.foAdmItem { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .7em; align-items: center; padding: .45em .55em; border-radius: .5em; border: 1px solid transparent; cursor: pointer; min-height: 48px; }
+.foAdmItem:hover { background: rgba(128,128,128,.14); }
+.foAdmItem[aria-selected=true] { background: color-mix(in srgb, var(--fa-accent) 16%, transparent); border-color: color-mix(in srgb, var(--fa-accent) 55%, transparent); }
+.foAdmItemText b { font-weight: 500; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.foAdmItemText small { color: var(--fa-muted); font-size: .8em; }
+.foAdm .foWsThumb, .foAdmModal .foWsThumb { border-radius: .35em; }
+
+.foAdmDetail { min-width: 0; display: flex; flex-direction: column; gap: 1em; }
+.foAdmSwitcher, .foAdmBack { display: none !important; }
+.foAdmTheme .foAdmSwitcher { justify-content: flex-start; width: 100%; padding: .4em .7em; }
+.foAdmSwitcherName { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.foAdmBack { align-self: flex-start; }
+.foAdmEmpty { padding: 2em 1em; text-align: center; border: 1px dashed var(--fa-line); border-radius: var(--fa-radius); }
+.foAdmHead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1em; align-items: center; }
+.foAdmHead h2 { margin: 0 0 .35em; font-size: 1.55em; display: flex; align-items: center; gap: .3em; flex-wrap: wrap; outline: none; }
+.foAdmHead h2 > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.foAdmLinks { display: flex; gap: .5em; flex-wrap: wrap; justify-content: flex-end; }
+.foAdmLinks.vertical { flex-direction: column; align-items: stretch; margin-top: .6em; }
+
+.foAdmTabs { display: flex; gap: .2em; border-bottom: 1px solid var(--fa-line); overflow-x: auto; scrollbar-width: none; }
+.foAdmTabs::-webkit-scrollbar { display: none; }
+.foAdmTheme .foAdmTab { padding: .75em 1em; color: var(--fa-muted); border: 0; border-bottom: 2px solid transparent; background: transparent; font: inherit; white-space: nowrap; display: inline-flex; gap: .45em; align-items: center; cursor: pointer; margin: 0; }
+.foAdmTheme .foAdmTab:hover { color: var(--fa-text); }
+.foAdmTheme .foAdmTab[aria-selected=true] { color: var(--fa-text); border-bottom-color: var(--fa-accent); }
+.foAdmCount { font-size: .75em; background: rgba(128,128,128,.25); border-radius: 999px; padding: 0 .55em; }
+.foAdmCount.warn { background: color-mix(in srgb, var(--fa-warn) 25%, transparent); color: var(--fa-warn); }
+.foAdmPanel { display: flex; flex-direction: column; gap: 1em; min-width: 0; }
+
+.foAdmCards { display: grid; gap: 1em; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.foAdmCard { background: var(--fa-surface); border: 1px solid var(--fa-line); border-radius: var(--fa-radius); padding: 1em 1.1em; min-width: 0; }
+.foAdmCard > h3 { margin: 0 0 .2em; font-size: 1.05em; }
+.foAdmCard.danger { border-color: color-mix(in srgb, var(--fa-bad) 55%, transparent); }
+.foAdmCard .foWsSlot { border-color: var(--fa-line); border-radius: .5em; }
+.foAdmCallout { display: flex; gap: 1em; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 1em; padding: .8em .9em; border-radius: .5em; background: color-mix(in srgb, var(--fa-accent) 9%, transparent); border: 1px solid color-mix(in srgb, var(--fa-accent) 35%, transparent); }
+.foAdmCallout > div { flex: 1 1 18em; }
+.foAdmStats { display: grid; grid-template-columns: repeat(auto-fit, minmax(6em, 1fr)); gap: .6em; margin: .6em 0 .4em; }
+.foAdmStats > div { background: var(--fa-bg); border: 1px solid var(--fa-line); border-radius: .45em; padding: .55em .7em; }
+.foAdmStats b { display: block; font-size: 1.35em; } .foAdmStats span { color: var(--fa-muted); font-size: .8em; }
+
+.foAdmSave { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: .7em; flex-wrap: wrap; padding: .7em .9em; border: 1px solid var(--fa-accent); border-radius: var(--fa-radius); background: var(--fa-surface); box-shadow: 0 -6px 18px rgba(0,0,0,.4); }
+.foAdmSaveWhat { margin: 0; }
+
+/* side column (extra wide only) */
+.foAdmSide { display: none; flex-direction: column; gap: 1em; min-width: 0; position: sticky; top: 5em; }
+.foAdmPreview { position: relative; border-radius: var(--fa-radius); overflow: hidden; border: 1px solid var(--fa-line); background: var(--fa-surface); aspect-ratio: 16 / 9; }
+.foAdmPreviewBd { width: 100%; height: 100%; object-fit: cover; display: block; filter: brightness(.55); }
+.foAdm .foAdmPreviewPoster { position: absolute; left: .8em; bottom: .8em; width: 24% !important; height: auto !important; aspect-ratio: 2 / 3; box-shadow: 0 4px 14px rgba(0,0,0,.6); }
+.foAdmPreviewTitle { position: absolute; left: calc(24% + 1.6em); right: .8em; bottom: 1em; font-weight: 600; font-size: 1.1em; text-shadow: 0 1px 4px rgba(0,0,0,.8); color: #fff; }
+
+/* content tab */
+.foAdmMembers { list-style: none; margin: .8em 0 0; padding: 0; display: grid; gap: .6em; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); }
+.foAdmMember { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .3em .75em; padding: .6em; border: 1px solid var(--fa-line); border-radius: .5em; background: var(--fa-bg); }
+.foAdmMember.issue { border-color: color-mix(in srgb, var(--fa-warn) 50%, transparent); }
+.foAdmMemberText { display: flex; flex-direction: column; gap: .2em; min-width: 0; align-items: flex-start; }
+.foAdmMemberText b { font-weight: 500; overflow-wrap: anywhere; } .foAdmMemberText small { color: var(--fa-muted); }
+.foAdmMemberActions { grid-column: 1 / -1; display: flex; gap: .4em; flex-wrap: wrap; }
+.foAdmTheme .foAdmMemberActions .foAdmBtn { min-height: 2.3em; padding: .35em .8em; }
+
+/* pick lists (new franchise, add media) */
+.foAdmPickList { list-style: none; margin: .4em 0 0; padding: 0; display: flex; flex-direction: column; gap: .3em; max-height: min(40vh, 22em); overflow: auto; }
+.foAdmPickList.chosen { max-height: none; counter-reset: pick; }
+.foAdmPick { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .7em; align-items: center; padding: .35em .5em; border: 1px solid var(--fa-line); border-radius: .45em; }
+.foAdmPick b { font-weight: 500; display: block; overflow-wrap: anywhere; } .foAdmPick small { color: var(--fa-muted); }
+.foAdmStarts .foAdmChipList { padding: .5em 0 0; }
+
+/* dialogs and menus (drawn on the body, outside the page's container) */
+.foAdmModal { padding: 1em; }
+.foWsModal > .foAdmSheet { background: var(--fa-surface); color: var(--fa-text); border: 1px solid var(--fa-line); border-radius: .7em; width: min(34em, 100%); max-width: none; max-height: calc(100vh - 2em); display: flex; flex-direction: column; padding: 0; box-shadow: 0 12px 40px rgba(0,0,0,.55); }
+.foWsModal > .foAdmSheet.wide { width: min(50em, 100%); }
+.foAdmSheetHead { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: .7em .7em .7em 1.2em; border-bottom: 1px solid var(--fa-line); }
+.foAdmSheetHead h3 { margin: 0; font-size: 1.15em; }
+.foAdmSheetBody { padding: .4em 1.2em 1.2em; overflow: auto; }
+.foAdmSheetBody > .foAdmList.inSheet { margin-top: .8em; }
+.foAdmMenu { position: absolute; z-index: 10001; min-width: 14em; padding: .35em; border-radius: .55em; border: 1px solid var(--fa-line); background: var(--fa-surface); box-shadow: 0 10px 30px rgba(0,0,0,.5); display: flex; flex-direction: column; }
+.foAdmTheme .foAdmMenuItem { display: flex; align-items: center; gap: .6em; padding: .6em .8em; border: 0; border-radius: .4em; background: transparent; color: var(--fa-text); font: inherit; text-align: left; cursor: pointer; min-height: 44px; }
+.foAdmTheme .foAdmMenuItem:hover, .foAdmTheme .foAdmMenuItem:focus-visible { background: rgba(128,128,128,.18); outline: none; }
+.foAdmChecks { display: flex; flex-direction: column; gap: .2em; margin: .6em 0; }
+.foAdmCheck { display: flex; align-items: center; gap: .5em; min-height: 40px; cursor: pointer; }
+.foAdmPreviewList { margin: .3em 0 0; padding-left: 1.2em; max-height: 40vh; overflow: auto; }
+.foAdmPreviewList li { margin: .2em 0; }
+
+/* plugin settings */
+.foAdmSetNav { display: flex; flex-direction: column; gap: .2em; }
+.foAdmSetNav a { display: flex; align-items: center; gap: .6em; padding: .6em .7em; border-radius: .45em; color: var(--fa-text); text-decoration: none; border: 1px solid transparent; }
+.foAdmSetNav a:hover { background: rgba(128,128,128,.14); }
+.foAdmTitle h2 { margin: .15em 0 0; font-size: 1.55em; }
+.foAdmCrumb { color: var(--fa-muted); font-size: .85em; }
+.foAdmInline { display: flex; align-items: center; gap: .6em; flex-wrap: wrap; }
+.foAdmTheme .foAdmNumber { width: 7em; }
+
+/* collection metadata suggestions */
+.foCmSuggest { margin-top: 1em; padding-top: .9em; border-top: 1px solid var(--fa-line); }
+.foCmSuggest h4 { margin: 0 0 .4em; font-size: .95em; }
+.foCmSuggestList { list-style: none; margin: .5em 0 0; padding: 0; display: flex; flex-direction: column; gap: .4em; }
+.foCmSuggestList li { display: flex; align-items: center; justify-content: space-between; gap: .8em; flex-wrap: wrap; padding: .5em .7em; border: 1px solid var(--fa-line); border-radius: .45em; background: var(--fa-bg); }
+.foCmSuggestList a { color: var(--fa-accent); }
+
+/* ---- tiers, by the page's own width ---- */
+@container adm (max-width: 37.49em) {
+  .foAdmTop h1 { font-size: 1.2em; }
+  .foAdmWide { display: none !important; }
+  .foAdmMore { display: inline-flex !important; }
+  .foAdm[data-view=detail] .foAdmList, .foAdm[data-view=list] .foAdmDetail, .foAdm[data-view=list] .foAdmSide { display: none; }
+  .foAdmBack { display: inline-flex !important; }
+  .foAdmHead { grid-template-columns: auto minmax(0, 1fr); gap: .8em; }
+  .foAdm .foAdmPoster { width: 52px !important; height: 78px !important; }
+  .foAdmHead h2 { font-size: 1.2em; }
+  .foAdmHead .foAdmLinks { grid-column: 1 / -1; justify-content: stretch; }
+  .foAdmHead .foAdmLinks > * { flex: 1; }
+  .foAdmTabs { margin: 0 -.2em; }
+  .foAdmTheme .foAdmTab { padding: .7em .75em; }
+  .foAdmCard { padding: .85em .9em; }
+  .foAdmSave { margin: 0 -.2em; border-radius: .5em .5em 0 0; }
+  .foAdmSaveWhat { flex-basis: 100%; order: 5; }
+  .foAdmItem { padding: .55em .5em; }
+  .foAdmSetNav { display: none; }
+}
+@container adm (min-width: 37.5em) and (max-width: 59.99em) {
+  .foAdmList { display: none; }
+  .foAdmSwitcher { display: flex !important; }
+}
+@container adm (min-width: 60em) {
+  .foAdmBody { grid-template-columns: 17em minmax(0, 1fr); }
+  .foAdmList { position: sticky; top: 5em; max-height: calc(100vh - 6.5em); }
+  .foAdmItemsHost { overflow: auto; min-height: 0; flex: 1; }
+  .foAdmCards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .foAdmCards.one { grid-template-columns: minmax(0, 1fr); }
+  .foAdmCards > .span { grid-column: 1 / -1; }
+}
+@container adm (min-width: 94em) {
+  .foAdmBody { grid-template-columns: 18em minmax(0, 1fr) 22em; }
+  .foAdmSide { display: flex; }
+}
+/* Browsers without container queries get the wide layout up to a narrow window, then the phone layout. */
+@supports not (container-type: inline-size) {
+  @media (max-width: 700px) {
+    .foAdmWide { display: none !important; } .foAdmMore { display: inline-flex !important; }
+    .foAdm[data-view=detail] .foAdmList, .foAdm[data-view=list] .foAdmDetail { display: none; } .foAdmBack { display: inline-flex !important; }
+  }
+  @media (min-width: 701px) { .foAdmBody { grid-template-columns: 17em minmax(0, 1fr); } }
+}
+@media (prefers-reduced-motion: reduce) { .foAdmTheme .foAdmBtn, .foAdmTheme .foAdmSwitch, .foAdmTheme .foAdmSwitch::after { transition: none; } }
+.foAdmHead h2 .foAdmChip { font-size: .52em; font-weight: 500; }

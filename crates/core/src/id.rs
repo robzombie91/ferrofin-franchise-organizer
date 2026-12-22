@@ -12,6 +12,13 @@ impl Id {
     pub fn is_empty(self) -> bool {
         self.0 == 0
     }
+
+    /// A new random (version 4) GUID.
+    pub fn random() -> Self {
+        use std::hash::{BuildHasher, RandomState};
+        let half = || u128::from(RandomState::new().hash_one(std::time::Instant::now()));
+        Self(((half() << 64 | half()) & !(0xf << 76 | 0x3 << 62)) | 0x4 << 76 | 0x2 << 62)
+    }
 }
 
 impl FromStr for Id {
@@ -41,6 +48,10 @@ impl fmt::Debug for Id {
 
 impl Serialize for Id {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        if crate::json::dashed() {
+            let t = self.to_string();
+            return s.collect_str(&format_args!("{}-{}-{}-{}-{}", &t[..8], &t[8..12], &t[12..16], &t[16..20], &t[20..]));
+        }
         s.collect_str(self)
     }
 }

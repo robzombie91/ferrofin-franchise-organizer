@@ -166,6 +166,10 @@ impl<'a> ViewContext<'a> {
         self.keys.get(&series).and_then(|k| k.get(&episode.season_id)).copied().or(episode.season).unwrap_or(-1)
     }
 
+    pub fn season_exists(&self, series: Id, season: i32) -> bool {
+        self.keys.get(&series).is_some_and(|k| k.values().any(|v| *v == season))
+    }
+
     /// Whether an item node repeats an item shown by an earlier one.
     pub fn is_duplicate(&self, node: &ItemNode) -> bool {
         self.duplicates.contains(&node.id)
@@ -322,7 +326,7 @@ fn dated(over: Option<&EntryOverride>, own: Option<Date>) -> (Option<Date>, Date
 }
 
 /// The override that applies to an episode file: the one on the lowest number it covers.
-fn override_of<'a>(overrides: &HashMap<EntryKey, &'a EntryOverride>, node_id: Id, season: i32, episode: &EpisodeKey) -> Option<&'a EntryOverride> {
+pub fn override_of<'a>(overrides: &HashMap<EntryKey, &'a EntryOverride>, node_id: Id, season: i32, episode: &EpisodeKey) -> Option<&'a EntryOverride> {
     let (first, last) = episode.episode.zip(episode.last())?;
     if overrides.is_empty() {
         return None;

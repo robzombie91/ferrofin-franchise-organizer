@@ -93,8 +93,8 @@ if __name__ == "__main__":
     for doc in documents(state["apiKey"]):
         with open(os.path.join(out, doc["id"].replace("-", "") + ".json"), "w", encoding="utf-8") as f:
             json.dump(doc, f, indent=1)
-        print(api.plugin("POST", "/Import", state["apiKey"], body=doc))
+        print(api.plugin("POST", "/Import", state["apiKey"], body=doc, query={"replace": "true"}))
     settings = {"hideOriginals": [uid("Saga")], "notInLibrary": []}
     with open(os.path.join(api.RUN_DIR, "settings.json"), "w", encoding="utf-8") as f:
         json.dump(settings, f)
-    print(api.plugin("POST", "/Settings", state["apiKey"], body=settings))
+    print(api.plugin("POST", "/Settings", state["apiKey"], body=settings, query={"replace": "true"}))

@@ -9,12 +9,19 @@
 //!
 //! [`UserLibrary::describe`], the only call that asks for items by id, drops every id that is not proven.
 
+mod admin;
 pub mod api;
-pub mod settings;
+mod artwork;
+mod collections;
+mod community;
+mod store;
 
 use franchise_core::browse::{Item, Label, Library, TimelineCache};
+use franchise_core::dates::{FactSource, Facts};
+use franchise_core::edit::Access;
 use franchise_core::model::{Franchise, MediaKind, MediaRef};
 use franchise_core::resolve::{resolve, Identities, MediaItem, Resolution, IDENTITY_PROVIDERS};
+use franchise_core::settings::DisplayLibrary;
 use franchise_core::timeline::{EpisodeKey, SeasonInfo};
 use franchise_core::{Date, Error, ErrorKind, Id, Result};
 use serde::de::DeserializeOwned;
@@ -26,9 +33,18 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-/// GET a path (with its query) from the server. The transport adds the address and the key.
+pub type Reply = std::result::Result<(u16, Vec<u8>), String>;
+
+/// How the server and the internet are reached.
 pub trait Fetch {
-    fn get(&self, path: &str) -> std::result::Result<(u16, Vec<u8>), String>;
+    /// Asks the server itself, for a path with its query. The transport adds the address and the key. `body`: type and bytes.
+    fn send(&self, method: &str, path: &str, body: Option<(&str, &[u8])>) -> Reply;
+    /// A file from a public address, without the key.
+    fn download(&self, url: &str) -> Reply;
+
+    fn get(&self, path: &str) -> Reply {
+        self.send("GET", path, None)
+    }
 }
 
 /// Everything cached is dropped after this long, in case an event was missed.
@@ -92,6 +108,8 @@ struct IdentityRow {
     premiere_date: Option<Date>,
     #[serde(default)]
     series_id: Option<Id>,
+    #[serde(default)]
+    production_year: Option<i32>,
     #[serde(default)]
     location_type: Option<String>,
 }
@@ -157,11 +175,13 @@ struct Policy {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct Folder {
+pub(crate) struct Folder {
     #[serde(default)]
-    item_id: Option<Id>,
+    pub name: Option<String>,
     #[serde(default)]
-    locations: Vec<String>,
+    pub item_id: Option<Id>,
+    #[serde(default)]
+    pub locations: Vec<String>,
 }
 
 fn is_virtual(location: Option<&str>) -> bool {
@@ -188,7 +208,7 @@ impl Identity {
         let known = |k: &str| IDENTITY_PROVIDERS.iter().find(|p| p.eq_ignore_ascii_case(k));
         let ids = row.provider_ids.unwrap_or_default().into_iter();
         let provider_ids = ids.filter_map(|(k, v)| Some((known(&k)?.to_string(), v.filter(|v| !v.trim().is_empty())?))).collect();
-        let item = MediaItem { id: row.id, kind, name: row.name.unwrap_or_default(), path: row.path, provider_ids };
+        let item = MediaItem { id: row.id, kind, name: row.name.unwrap_or_default(), path: row.path, provider_ids, year: row.production_year };
         Some(Self { item: Rc::new(item), date: row.premiere_date, series: row.series_id })
     }
 }
@@ -207,6 +227,8 @@ struct SeriesIndex {
     seasons: Rc<[SeasonInfo]>,
     episodes: Rc<[EpisodeKey]>,
     names: HashMap<Id, Box<str>>,
+    /// File names, read only for the date report.
+    files: OnceCell<HashMap<Id, String>>,
 }
 
 /// One user's view of the library, for one revision of it.
@@ -308,6 +330,7 @@ impl UserState {
 }
 
 /// Server-wide lookups for the resolver.
+#[derive(Clone)]
 pub struct Lookup<'a> {
     fetch: &'a dyn Fetch,
     catalog: Rc<Catalog>,
@@ -320,11 +343,6 @@ impl<'a> Lookup<'a> {
 
     pub fn resolve(&self, reference: &MediaRef) -> Result<Resolution> {
         resolve(self, reference)
-    }
-
-    /// Whether the server has an item at all, whoever may see it.
-    pub fn exists(&self, id: Id) -> Result<bool> {
-        Ok(rows::<IdRow>(self.fetch, &format!("/Items?ids={id}&{NO_EXTRAS}"))?.iter().any(|r| r.id == id))
     }
 
     /// Looks up the episodes a franchise names on its own, in one request instead of one each.
@@ -350,6 +368,43 @@ impl<'a> Lookup<'a> {
             self.look_up(&[id])?;
         }
         Ok(self.catalog.items.borrow().get(&id).cloned().flatten())
+    }
+
+    /// An item by id, asked for again if it was not there before: it may be new.
+    pub fn fresh(&self, id: Id) -> Result<Option<Rc<MediaItem>>> {
+        if id.is_empty() {
+            return Ok(None);
+        }
+        if self.identity(id)?.is_none() {
+            self.look_up(&[id])?;
+        }
+        Ok(self.identity(id)?.map(|i| i.item.clone()))
+    }
+
+    pub(crate) fn folders(&self) -> Result<&[Folder]> {
+        if self.catalog.folders.get().is_none() {
+            let folders = get::<Vec<Folder>>(self.fetch, "/Library/VirtualFolders")?.unwrap_or_default();
+            let _ = self.catalog.folders.set(folders);
+        }
+        Ok(self.catalog.folders.get().map_or(&[], Vec::as_slice))
+    }
+
+    /// The libraries that were chosen, as they are now: by id, else (one was renamed) by the same media paths.
+    pub(crate) fn placed(&self, chosen: &[DisplayLibrary]) -> Result<Vec<Id>> {
+        let folders = self.folders()?;
+        let sorted = |l: &[String]| {
+            let mut l = l.to_vec();
+            l.sort();
+            l
+        };
+        let mut found = Vec::new();
+        for c in chosen {
+            let paths = c.locations.as_deref().unwrap_or_default();
+            let same = |f: &&Folder| !paths.is_empty() && sorted(&f.locations) == sorted(paths);
+            let now = folders.iter().find(|f| f.item_id == Some(c.id)).or_else(|| folders.iter().find(same));
+            found.extend(now.and_then(|f| f.item_id).filter(|i| !found.contains(i)));
+        }
+        Ok(found)
     }
 
     fn all(&self, kind: MediaKind, wanted: impl Fn(&MediaItem) -> bool) -> Result<Vec<Rc<MediaItem>>> {
@@ -429,14 +484,6 @@ impl<'a> UserLibrary<'a> {
         Ok(seen)
     }
 
-    fn folders(&self) -> Result<&[Folder]> {
-        if self.lookup.catalog.folders.get().is_none() {
-            let folders = get::<Vec<Folder>>(self.lookup.fetch, "/Library/VirtualFolders")?.unwrap_or_default();
-            let _ = self.lookup.catalog.folders.set(folders);
-        }
-        Ok(self.lookup.catalog.folders.get().map_or(&[], Vec::as_slice))
-    }
-
     fn can_open(&self, library: &Id) -> bool {
         let policy = &self.state.policy;
         policy.enable_all_folders || policy.enabled_folders.contains(library)
@@ -444,30 +491,27 @@ impl<'a> UserLibrary<'a> {
 
     /// The libraries that hold an item (by path) and that the user may open.
     pub fn libraries_of(&self, item: Id) -> Result<Vec<Id>> {
-        let folders = self.folders()?;
+        let folders = self.lookup.folders()?;
         let Some(path) = self.lookup.identity(item)?.and_then(|i| i.item.path.clone()) else { return Ok(vec![]) };
         let holds = |l: &String| path.strip_prefix(l.trim_end_matches(['/', '\\'])).is_some_and(|rest| rest.starts_with(['/', '\\']));
         let holding = folders.iter().filter(|f| f.locations.iter().any(holds));
         Ok(holding.filter_map(|f| f.item_id).filter(|f| self.can_open(f)).collect())
     }
 
-    /// Where an administrator placed a franchise's card, as far as the user may open it: by id, else (the library was renamed)
-    /// by the same media paths. `None` if none of the chosen libraries exists any more.
-    pub fn placed(&self, chosen: &[settings::DisplayLibrary]) -> Result<Option<Vec<Id>>> {
-        let folders = self.folders()?;
-        let sorted = |l: &[String]| {
-            let mut l = l.to_vec();
-            l.sort();
-            l
-        };
-        let mut found = Vec::new();
-        for c in chosen {
-            let paths = c.locations.as_deref().unwrap_or_default();
-            let same = |f: &&Folder| !paths.is_empty() && sorted(&f.locations) == sorted(paths);
-            let now = folders.iter().find(|f| f.item_id == Some(c.id)).or_else(|| folders.iter().find(same));
-            found.extend(now.and_then(|f| f.item_id).filter(|i| !found.contains(i)));
+    /// Where an administrator placed a franchise's card, as far as the user may open it. `None` if none of the chosen
+    /// libraries exists any more.
+    pub fn placed(&self, chosen: &[DisplayLibrary]) -> Result<Option<Vec<Id>>> {
+        let now = self.lookup.placed(chosen)?;
+        Ok((!now.is_empty()).then(|| now.into_iter().filter(|f| self.can_open(f)).collect()))
+    }
+
+    /// Whether the user may see an item of any kind the franchises use.
+    pub fn sees(&self, id: Id) -> Result<bool> {
+        match self.lookup.identity(id)?.map(|i| (i.item.kind, i.series)) {
+            // An episode is visible if the user's own list of its series has it.
+            Some((MediaKind::Episode, Some(series))) => Ok(self.index(series)?.is_some_and(|i| i.names.contains_key(&id))),
+            _ => self.can_see(id),
         }
-        Ok((!found.is_empty()).then(|| found.into_iter().filter(|f| self.can_open(f)).collect()))
     }
 
     // The seasons and episodes of a series the user may see; both requests apply the user's access.
@@ -500,6 +544,7 @@ impl<'a> UserLibrary<'a> {
             seasons: seasons.items.iter().map(|s| SeasonInfo { id: s.id, number: s.index_number }).collect(),
             episodes: episodes.iter().map(key).collect(),
             names: episodes.into_iter().map(|e| (e.id, e.name.unwrap_or_default().into())).collect(),
+            files: OnceCell::new(),
         });
         self.state.proven.borrow_mut().extend(index.episodes.iter().map(|e| e.id));
         self.state.series.borrow_mut().insert(series, index.clone());
@@ -511,11 +556,7 @@ impl Library for UserLibrary<'_> {
     fn visible(&self, reference: &MediaRef) -> Result<Option<Id>> {
         let resolution = self.lookup.resolve(reference)?;
         let Some(item) = resolution.item() else { return Ok(None) };
-        let seen = match (item.kind, self.lookup.identity(item.id)?.and_then(|i| i.series)) {
-            // An episode is visible if the user's own list of its series has it.
-            (MediaKind::Episode, Some(series)) => self.index(series)?.is_some_and(|i| i.names.contains_key(&item.id)),
-            _ => self.can_see(item.id)?,
-        };
+        let seen = self.sees(item.id)?;
         Ok(seen.then_some(item.id))
     }
 
@@ -573,6 +614,96 @@ impl Library for UserLibrary<'_> {
 
     fn user(&self) -> Id {
         self.user
+    }
+}
+
+impl FactSource for UserLibrary<'_> {
+    fn facts(&self, ids: &[Id]) -> Result<HashMap<Id, Facts>> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct Row {
+            id: Id,
+            #[serde(default)]
+            path: Option<String>,
+        }
+        let file = |path: &str| path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned();
+        let mut found = HashMap::new();
+        let known: Vec<(Id, Rc<SeriesIndex>)> = self.state.series.borrow().iter().map(|(s, i)| (*s, i.clone())).collect();
+        for (series, index) in known {
+            let wanted: Vec<&EpisodeKey> = index.episodes.iter().filter(|e| ids.contains(&e.id)).collect();
+            if wanted.is_empty() {
+                continue;
+            }
+            if index.files.get().is_none() {
+                let path = format!("/Shows/{series}/Episodes?userId={}&fields=Path&{NO_EXTRAS}", self.user);
+                let rows = get::<Rows<Row>>(self.lookup.fetch, &path)?.map(|r| r.items).unwrap_or_default();
+                let _ = index.files.set(rows.into_iter().filter_map(|r| Some((r.id, file(&r.path?)))).collect());
+            }
+            let series_name = self.lookup.identity(series)?.map(|s| s.item.name.clone());
+            found.extend(wanted.into_iter().map(|e| {
+                let facts = Facts {
+                    name: index.names.get(&e.id).map(|n| n.to_string()).unwrap_or_default(),
+                    series_name: series_name.clone(),
+                    series_id: Some(series),
+                    kind: "Episode".into(),
+                    premiere: e.date,
+                    file: index.files.get().and_then(|f| f.get(&e.id)).cloned(),
+                    episode_end: e.episode_end,
+                };
+                (e.id, facts)
+            }));
+        }
+        for id in ids {
+            if found.contains_key(id) || !self.sees(*id)? {
+                continue;
+            }
+            if let Some(i) = self.lookup.identity(*id)? {
+                let series = i.series.map(|s| self.lookup.identity(s)).transpose()?.flatten();
+                let kind = i.item.kind;
+                let own = i.item.path.as_deref().filter(|_| kind != MediaKind::Series).map(file);
+                found.insert(*id, Facts { name: i.item.name.clone(), series_name: series.map(|s| s.item.name.clone()), series_id: i.series, kind: format!("{kind:?}"), premiere: i.date, file: own, episode_end: None });
+            }
+        }
+        Ok(found)
+    }
+}
+
+/// Who administers: a user with their own view of the library, or an API key, which sees everything.
+pub struct Viewer<'a> {
+    pub lookup: Lookup<'a>,
+    pub library: Option<UserLibrary<'a>>,
+}
+
+impl<'a> Viewer<'a> {
+    pub fn new(cache: &Cache, fetch: &'a dyn Fetch, user: Option<Id>) -> Result<Self> {
+        let library = user.map(|u| UserLibrary::new(cache, fetch, u)).transpose()?;
+        let lookup = library.as_ref().map_or_else(|| Lookup::new(cache, fetch), |l| Ok(l.lookup.clone()))?;
+        Ok(Self { lookup, library })
+    }
+}
+
+impl Identities for Viewer<'_> {
+    fn by_id(&self, kind: MediaKind, id: Id) -> Result<Option<Rc<MediaItem>>> {
+        self.lookup.by_id(kind, id)
+    }
+
+    fn by_provider_ids(&self, kind: MediaKind, ids: &BTreeMap<String, String>) -> Result<Vec<Rc<MediaItem>>> {
+        self.lookup.by_provider_ids(kind, ids)
+    }
+
+    fn by_path(&self, kind: MediaKind, path: &str) -> Result<Vec<Rc<MediaItem>>> {
+        self.lookup.by_path(kind, path)
+    }
+}
+
+impl Access for Viewer<'_> {
+    fn get(&self, id: Id) -> Result<Option<Rc<MediaItem>>> {
+        self.lookup.fresh(id)
+    }
+
+    fn can_see(&self, id: Id) -> Result<bool> {
+        self.lookup.fresh(id)?;
+        self.library.as_ref().map_or(Ok(true), |l| l.sees(id))
     }
 }
 

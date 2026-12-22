@@ -35,11 +35,13 @@ struct Host {
     api: Api,
     server: Server,
     state: State,
+    /// Sent once, with the next request.
+    if_match: RefCell<Option<String>>,
 }
 
 impl Host {
     fn empty() -> Self {
-        Self { api: Api::new("t".into()), server: Server::new(), state: State::default() }
+        Self { api: Api::new("t".into()), server: Server::new(), state: State::default(), if_match: RefCell::default() }
     }
 
     fn new() -> Self {
@@ -53,7 +55,8 @@ impl Host {
         let (path, query) = url.split_once('?').unwrap_or((url, ""));
         let user = if let Who::User(id) = who { Some(id) } else { None };
         let is_admin = matches!(who, Who::Key) || user == Some(ADMIN);
-        let r = Request { method, path, query, body: body.as_bytes(), user, is_admin, is_authenticated: !matches!(who, Who::Nobody) };
+        let if_match = self.if_match.take();
+        let r = Request { method, path, query, body: body.as_bytes(), user, is_admin, is_authenticated: !matches!(who, Who::Nobody), if_match: if_match.as_deref() };
         let answer = self.api.handle(&r, &self.server, &self.state);
         (answer.status, if answer.body.is_empty() { Value::Null } else { serde_json::from_slice(&answer.body).unwrap() })
     }
@@ -81,13 +84,14 @@ fn every_route_wants_a_signed_in_user_and_reads_nothing_before() {
         assert_eq!(host.ask("GET", &url, Who::Nobody, "").0, 401, "{url}");
     }
     for url in routes() {
-        assert_eq!(host.ask("GET", &url, Who::Key, "").0, 403, "{url}");
+        let refusal = if url.starts_with("/Preferences") { 400 } else { 403 };
+        assert_eq!(host.ask("GET", &url, Who::Key, "").0, refusal, "{url}");
     }
     for (method, url) in [("GET", "/Health".to_owned()), ("POST", "/Import".into()), ("DELETE", format!("/Import/{}", Id(9)))] {
         assert_eq!(host.ask(method, &url, Who::Nobody, "").0, 401, "{url}");
         assert_eq!(host.ask(method, &url, Who::User(RESTRICTED), "").0, 403, "{url}");
     }
-    assert_eq!(host.ask("PUT", &format!("/Preferences/{}", Id(9)), Who::User(ADMIN), "{}").0, 405);
+    assert_eq!(host.ask("PUT", &format!("/Preferences/{}", Id(9)), Who::Nobody, "{}").0, 401);
     assert_eq!(host.server.requests(), Vec::<String>::new());
     for url in routes() {
         assert_eq!(host.get(&url, ADMIN).0, 200, "{url}");
@@ -142,7 +146,7 @@ fn a_franchise_of_only_hidden_items_does_not_exist() {
 fn answers_have_the_shape_of_the_csharp_api() {
     let host = Host::new();
     let ask = |url: &str| host.get(url, ADMIN).1;
-    let franchise = json!({"Id": Id(9), "Name": "Saga", "HiddenModes": ["flat", "grouped", "chronological"], "DefaultMode": "manual", "InlineViewer": "all"});
+    let franchise = json!({"Id": Id(9), "Name": "Saga", "InlineViewer": "all"});
     assert_eq!(ask("/Franchises?limit=200"), json!({"Items": [franchise], "TotalRecordCount": 1, "StartIndex": 0}));
     let doc = format!("/Franchises/{}", Id(9));
     assert_eq!(ask(&doc), franchise);
@@ -199,7 +203,10 @@ fn imports_are_checked_kept_replaced_and_removed() {
     let mut doc = document();
     assert_eq!(host.ask("POST", "/Import", Who::User(ADMIN), &doc.to_string()).0, 200);
     doc["name"] = json!("Renamed");
-    assert_eq!(host.ask("POST", "/Import", Who::User(ADMIN), &doc.to_string()).0, 200);
+    // What is there may have been edited since, so it is only replaced when asked.
+    assert_eq!(host.ask("POST", "/Import", Who::User(ADMIN), &doc.to_string()).1["Imported"], false);
+    assert_eq!(host.get("/Franchises", ADMIN).1["Items"][0]["Name"], "Saga");
+    assert_eq!(host.ask("POST", "/Import?replace=true", Who::User(ADMIN), &doc.to_string()).1["Imported"], true);
     // A new instance of the plugin, after a restart, reads what was stored.
     let host = Host { api: Api::new("u".into()), ..host };
     let list = host.get("/Franchises", ADMIN).1;
@@ -290,6 +297,6 @@ fn a_film_in_a_collection_is_still_found_when_its_id_is_lost() {
     let mut doc = document();
     doc["collectionId"] = json!(BOX);
     doc["sources"][2]["ref"]["lastItemId"] = json!(Id(0xdead));
-    assert_eq!(host.ask("POST", "/Import", Who::Key, &doc.to_string()).0, 200);
+    assert_eq!(host.ask("POST", "/Import?replace=true", Who::Key, &doc.to_string()).0, 200);
     assert_eq!(host.ask("GET", "/Health", Who::Key, "").1["Franchises"][0]["Unresolved"], json!([]));
 }

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html>
+<head><title>Franchise Organizer</title></head>
+<body>
+<div id="franchiseOrganizerPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button">
+  <div data-role="content">
+    <div class="content-primary">
+      <div id="foAdmin" class="foAdminHost"><p role="status">Loading Franchise Organizer…</p></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      // The page itself is drawn by admin.js (1.0.0.5): the franchise workspace, the plugin settings and every page-wide action. This script only loads it,
+      // and says why when it cannot be loaded (a script that failed to load and a refused request need different fixes).
+      var page = document.querySelector('#franchiseOrganizerPage');
+      var host = page.querySelector('#foAdmin');
+      var admin = null;
+      var loading = null;
+      function start() {
+        if (admin) { return admin.isDirty() ? Promise.resolve() : admin.reload(); }
+        if (loading) { return loading; }
+        loading = import(ApiClient.getUrl('Plugins/d89ae449-6231-413b-b41c-3b68a8d851ca/web/Client/admin.js')).then(function (module) {
+          return module.open({ container: host });
+        }).then(function (opened) { admin = opened; }).catch(function (e) {
+          if (window.console) { console.error('Franchise Organizer: the administration page could not be loaded', e); }
+          var p = document.createElement('p');
+          p.setAttribute('role', 'alert');
+          p.textContent = 'Franchise Organizer could not be loaded: '
+            + (e && e.status ? 'the server answered ' + e.status + ' (' + (e.statusText || 'error') + ').' : (e && e.message) || 'unknown error.');
+          host.replaceChildren(p);
+        }).then(function () { loading = null; });
+        return loading;
+      }
+      page.addEventListener('pageshow', start);
+    })();
+  </script>
+</div>
+</body>
+</html>

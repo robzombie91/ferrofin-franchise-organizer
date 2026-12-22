@@ -18,6 +18,14 @@ pub struct MediaItem {
     pub path: Option<String>,
     /// Identity provider ids only.
     pub provider_ids: BTreeMap<String, String>,
+    pub year: Option<i32>,
+}
+
+impl MediaItem {
+    /// A durable reference to this item.
+    pub fn to_ref(&self) -> MediaRef {
+        MediaRef { kind: self.kind, last_item_id: self.id, path: self.path.clone(), provider_ids: self.provider_ids.clone(), title: Some(self.name.clone()), year: self.year }
+    }
 }
 
 /// Server-wide lookups with no user filtering. What they find must pass a visibility check before anyone sees it.
@@ -43,6 +51,24 @@ pub enum Resolution {
 impl Resolution {
     pub fn item(&self) -> Option<&MediaItem> {
         if let Self::Resolved(i) = self { Some(i) } else { None }
+    }
+
+    pub fn status(&self) -> &'static str {
+        match self {
+            Self::Resolved(_) => "Resolved",
+            Self::Ambiguous(_) => "Ambiguous",
+            Self::ReplacementCandidate(_) => "ReplacementCandidate",
+            Self::Missing => "Missing",
+        }
+    }
+
+    /// What an administrator may choose from.
+    pub fn candidates(&self) -> &[Rc<MediaItem>] {
+        match self {
+            Self::Ambiguous(all) => all,
+            Self::ReplacementCandidate(one) => std::slice::from_ref(one),
+            _ => &[],
+        }
     }
 }
 

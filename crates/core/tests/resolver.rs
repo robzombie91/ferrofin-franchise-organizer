@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 fn item(path: &str, ids: &[(&str, &str)]) -> MediaItem {
     let provider_ids: BTreeMap<String, String> = ids.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-    MediaItem { id: id(), kind: MediaKind::Series, name: "Kai".into(), path: Some(path.into()), provider_ids }
+    MediaItem { id: id(), kind: MediaKind::Series, name: "Kai".into(), path: Some(path.into()), provider_ids, year: None }
 }
 
 fn reference(i: &MediaItem) -> MediaRef {
