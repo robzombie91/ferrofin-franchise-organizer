@@ -15,6 +15,9 @@ Jellyfin and its data until you are sure.
 2. Install **Franchise Organizer** from the catalog and restart Ferrofin.
 3. The plugin has to be allowed to call the server: see step 3 below. Then press **Connect** on its page.
 
+If you copied `franchise-organizer.wasm` into the plugins folder before, delete that file and restart first: Ferrofin refuses the install
+while it is loaded ("belongs to a compiled-in extension"). Leave the `.state.json` file, which holds your franchises.
+
 Ferrofin installs later versions from an added repository by itself, active after the next restart. Remove the repository to prevent that.
 
 ## Update from an earlier build by hand
