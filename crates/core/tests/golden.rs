@@ -42,7 +42,8 @@ fn library(case: &Value) -> Lib {
     lib
 }
 
-/// Leaves of an item only the fakes fill in differently, and the revision (its text is the library's own); 1 and 1.0 are the same.
+/// Without the parts of an item that only the fakes fill in differently and without the revision, whose text is the library's
+/// own. 1 and 1.0 are the same.
 fn comparable(v: &Value, inside_item: bool) -> Value {
     match v {
         Value::Array(a) => a.iter().map(|x| comparable(x, inside_item)).collect(),
@@ -51,7 +52,8 @@ fn comparable(v: &Value, inside_item: bool) -> Value {
             let keep = |k: &str| !item || matches!(k, "Id" | "Name" | "IndexNumber" | "ChildCount" | "UserData" | "Played" | "UnplayedItemCount" | "PlayedPercentage");
             o.iter().filter(|(k, v)| keep(k) && *k != "Revision" && !v.is_null()).map(|(k, v)| (k.clone(), comparable(v, item))).collect()
         }
-        Value::Number(n) => json!(n.as_f64()),
+        // .NET's decimal to double differs in the last bit.
+        Value::Number(n) => json!(format!("{:.12e}", n.as_f64().unwrap())),
         other => other.clone(),
     }
 }

@@ -101,9 +101,10 @@ pub fn season_order(key: i32) -> i64 {
     if key >= 0 { key.into() } else { (1 << 20) - i64::from(key) }
 }
 
-/// A position as .NET's `(decimal)double` reads it, to 15 significant digits, so that 0.1 + 0.2 ties with 0.3.
+/// A position as .NET's `(decimal)double` reads it, to 15 significant digits and 28 places, so that 0.1 + 0.2 ties with 0.3.
 pub fn rank(position: f64) -> f64 {
-    format!("{position:.14e}").parse::<f64>().unwrap_or(position) + 0.0
+    let read = |text: String| text.parse::<f64>().unwrap_or(position);
+    read(format!("{:.28}", read(format!("{position:.14e}")))) + 0.0
 }
 
 /// What every presentation of a view must agree on, for one user: which sections are hidden, which item nodes repeat an
