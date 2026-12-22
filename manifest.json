@@ -8,6 +8,17 @@
     "guid": "d89ae449-6231-413b-b41c-3b68a8d851ca",
     "versions": [
       {
+        "version": "0.2.1",
+        "changelog": "See https://github.com/robzombie91/ferrofin-franchise-organizer/blob/manifest/README.md",
+        "targetAbi": "ferrofin:plugin@0.5.0",
+        "sourceUrl": "https://raw.githubusercontent.com/robzombie91/ferrofin-franchise-organizer/manifest/0.2.1/franchise-organizer.wasm",
+        "checksum": "20ff8d7009776c7809344f2455270331",
+        "sha256": "bec7dcca37940e8829fe82a7578e8f2c854e70543a1d25ff37158298d271f1df",
+        "timestamp": "2026-12-22T21:51:53Z",
+        "repositoryName": "Franchise Organizer",
+        "repositoryUrl": "https://github.com/robzombie91/ferrofin-franchise-organizer"
+      },
+      {
         "version": "0.2.0",
         "changelog": "See https://github.com/robzombie91/ferrofin-franchise-organizer/blob/manifest/README.md",
         "targetAbi": "ferrofin:plugin@0.5.0",

@@ -1,5 +1,10 @@
 # Franchise Organizer for Ferrofin: plugin repository
 
+## 0.2.1
+
+Fixes the franchise page appearing below the collection page when a skin or script changes how lists are positioned.
+Source: https://github.com/robzombie91/ferrofin-franchise-organizer/tree/f3402c5773a47e2914fb93177e37026d5b13dc07
+
 ## 0.2.0
 
 Test release of the full port, for Ferrofin 1.6.0 (plugin ABI `ferrofin:plugin@0.5.0`).
